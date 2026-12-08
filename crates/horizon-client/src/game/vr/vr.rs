@@ -639,6 +639,10 @@ impl Game<'_> {
             self.visor_swing(event_loop, id);
             return;
         }
+        // Called every frame; the tracker counts ticks.
+        if !self.pad.headset.vr.swing.begin_tick(self.ticks) {
+            return;
+        }
         let settings = headset::settings();
         let flags = self.vr_flags();
         let hands = [headset::main_hand(), headset::off_hand()];
