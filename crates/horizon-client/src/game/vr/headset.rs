@@ -977,9 +977,11 @@ impl Game<'_> {
             ..Default::default()
         };
         if !crosshair::should_render(&settings, &context) {
+            crosshair_state("hidden: its setting, the HUD hidden or an action in hand");
             return;
         }
         let Some(target) = self.headset_target(false) else {
+            crosshair_state("hidden: no aim ray (untracked or seated)");
             return;
         };
         let distance = (0..3)
@@ -1009,8 +1011,10 @@ impl Game<'_> {
         // Visor's crosshair (`HandEffectCrosshair`): the vanilla crosshair sprite on a quad of
         // `crosshairScale` * 0.125 m half width, laid on the face it meets (or across the aim in
         // the air), half bright on a miss, drawn over everything (`depthFunc(GL_ALWAYS)`) with
-        // the GUI hands (`hand_crosshair`).
-        let Some(sprite) = self.gui.atlas.sprites.get("hud/crosshair").copied() else {
+        // the GUI hands (`hand_crosshair`). The GUI atlas keys its sprites by their path under
+        // `textures/` (`gui/sprites/hud/crosshair`), not by the sprite id the HUD draws with.
+        let Some(sprite) = self.gui.atlas.sprites.get("gui/sprites/hud/crosshair").copied() else {
+            crosshair_state("hidden: no gui/sprites/hud/crosshair in the GUI atlas");
             return;
         };
         let centre = glam::DVec3::from_array(target.end)
@@ -1037,6 +1041,19 @@ impl Game<'_> {
         // Both sides: the sprite shows from either, whatever way the quad faces.
         self.hand_crosshair.extend(quad_corners);
         self.hand_crosshair.extend(quad_corners.into_iter().rev());
+        crosshair_state("made");
+    }
+}
+
+/// Logs what became of the headset's crosshair when that changes (`Horizon XR: crosshair ...`),
+/// so a headset log tells why none shows.
+pub(super) fn crosshair_state(state: &'static str) {
+    static LAST: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+    if let Ok(mut last) = LAST.lock()
+        && *last != Some(state)
+    {
+        *last = Some(state);
+        log::info!("Horizon XR: crosshair {state}");
     }
 }
 

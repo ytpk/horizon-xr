@@ -623,6 +623,8 @@ impl Game<'_> {
         }
         if vr_hands.is_some() && !self.ui.hide_gui {
             gui_hands.extend(std::mem::take(&mut self.hand_crosshair));
+        } else if !self.hand_crosshair.is_empty() {
+            super::headset::crosshair_state("dropped: no hand frames or the HUD hidden");
         }
         self.hand_gui_quads = (gui_hands.len() / 4) as u32;
         out.extend(gui_hands);
