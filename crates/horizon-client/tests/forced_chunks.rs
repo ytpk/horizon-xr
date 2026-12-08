@@ -107,6 +107,8 @@ fn forced_chunks_reach_vanillas_rings() {
         render: render.clone(),
         hidden_states: Arc::from([]),
         part_tables: Default::default(),
+        // Water drawn as in vanilla, not the Quest's opaque surface.
+        opaque_water: false,
     });
     let mut streaming = Streaming::new(Arc::new(Plain), context, 2);
     // The player stands far away: only the forced chunk's own rings are
