@@ -1266,6 +1266,15 @@ pub const OPTS: &[OptInfo] = &[
         lang: "vivecraft.options.HUD_WRIST_OFFSET",
     },
     OptInfo {
+        key: "horizonHudArm",
+        name: "HORIZON_HUD_ARM",
+        decimals: -2,
+        on: "options.on",
+        off: "options.off",
+        class: "horizonhudarm",
+        lang: "horizon.vr.hud_arm",
+    },
+    OptInfo {
         key: "forceGuiToHUD",
         name: "FORCE_GUI_TO_HUD",
         decimals: -2,

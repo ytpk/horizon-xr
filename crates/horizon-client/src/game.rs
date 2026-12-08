@@ -5217,11 +5217,15 @@ impl Game<'_> {
                 });
             }
             self.gui_layer("minecraft:hotbar", batch, |g, batch| {
-                // Visor's HUD has no row of item slots (`hud_disabled`): the grip wheel is the hotbar.
-                // (The wheel is drawn on its own panel in front of the hand: `headset_overlay`.)
+                // On the head, Visor's HUD has no row of item slots (`hud_disabled`): the grip
+                // wheel is the hotbar (drawn on its own panel in front of the hand:
+                // `headset_overlay`). On an arm, as Vivecraft's, the row is the hotbar the other
+                // hand touches.
+                let vr = horizon_client::headset::settings();
                 if horizon_client::headset::active()
                     && !spectator
-                    && !horizon_client::headset::settings().bool("visorHudHotbar")
+                    && vr.hud_on_head()
+                    && !vr.bool("visorHudHotbar")
                 {
                     return;
                 }

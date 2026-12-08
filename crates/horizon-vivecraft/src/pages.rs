@@ -316,6 +316,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
         ],
         PageId::Overlays => vec![
             Opt("vrHudLockMode"),
+            Opt("horizonHudArm"),
             Opt("hudDistance"),
             Opt("headHudScale"),
             Opt("hudOpacity"),
@@ -360,6 +361,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
         ],
         PageId::Hud => vec![
             Opt("vrHudLockMode"),
+            Opt("horizonHudArm"),
             Opt("headHudScale"),
             Opt("hudDistance"),
             Opt("hudOcclusion"),

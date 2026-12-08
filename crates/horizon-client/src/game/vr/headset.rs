@@ -279,16 +279,17 @@ impl Game<'_> {
         Some(headset::body_rotation(headset::body_yaw()).inverse() * world)
     }
 
-    /// The HUD on the other arm as a tablet (Vivecraft's `InteractiveHotbarModule`): the
-    /// main hand touches a hotbar slot and its trigger selects it; the off hand's slot swaps
-    /// the hands' items.
+    /// The HUD on the other arm as a tablet (Vivecraft's `InteractiveHotbarModule`): the hand
+    /// without the HUD (the main one unless `horizonHudArm` put the HUD on it) touches a hotbar
+    /// slot, feels it, and its trigger selects it; the off hand's slot swaps the hands' items.
     fn headset_hud_slots(&mut self) {
+        let main = !headset::settings().hud_on_main_arm();
         let slot = headset::hud_slot();
         if slot != self.pad.headset.hud_slot && slot.is_some() {
-            headset::pulse(true, 0.3, 0.02);
+            headset::pulse(main, 0.3, 0.02);
         }
         self.pad.headset.hud_slot = slot;
-        let pressed = headset::hand_buttons()[0].trigger > 0.5;
+        let pressed = headset::hand_buttons()[usize::from(!main)].trigger > 0.5;
         let click = pressed && !self.pad.headset.hud_trigger;
         self.pad.headset.hud_trigger = pressed;
         if !click || self.screen != super::Screen::Playing || self.spectator() {
@@ -730,13 +731,15 @@ impl Game<'_> {
     }
 
     /// `VRPlayer.menuHandOff` and `menuHandMain`: with a screen, the ring, the
-    /// keyboard or as a spectator both controllers are pointers; the main one
-    /// also while it touches the hotbar (`vrTouchHotbar`).
+    /// keyboard or as a spectator both controllers are pointers; the one that touches the
+    /// hotbar also while it does (`vrTouchHotbar`; Vivecraft's main one).
     pub(super) fn headset_menu_hands(&self) -> [bool; 2] {
         let off = self.pad_in_menu() || self.spectator() || self.pad.headset.vr.keyboard.showing();
-        let main =
-            off || (headset::settings().bool("vrTouchHotbar") && headset::hud_slot().is_some());
-        [main, off]
+        let settings = headset::settings();
+        let touching = settings.bool("vrTouchHotbar") && headset::hud_slot().is_some();
+        // The hand that touches is the one without the HUD.
+        let off_touches = touching && settings.hud_on_main_arm();
+        [off || (touching && !off_touches), off || off_touches]
     }
 
     /// `VRArmHelper.renderMenuHand`: a gray box 18 cm long, 4 by 2.5 cm, back

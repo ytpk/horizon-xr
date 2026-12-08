@@ -37,11 +37,13 @@ pub const DEFAULTS: Preset = Preset {
 };
 
 /// `VRSettingsPresetHandHud`: the HUD elements ride on the off hand (the `hud_health` and `hud_up`
-/// overlays of `defaults_hand_hud.yml` sit on the off hand): here the HUD goes on the wrist.
+/// overlays of `defaults_hand_hud.yml` sit on the off hand): here the HUD goes on the wrist, as
+/// Horizon starts ([`horizon_vivecraft::settings::ARM_HUD`]), its hotbar touched with the other
+/// hand. The arm stays the player's (`horizonHudArm`).
 pub const HAND_HUD: Preset = Preset {
     id: "defaults_hand_hud",
     name_key: "visor.options.presets.types.defaults_hand_hud.name",
-    values: &[("vrHudLockMode", "WRIST")],
+    values: &[("vrHudLockMode", "WRIST"), ("vrTouchHotbar", "true")],
 };
 
 pub const QUEST_CONTROLS: Preset = Preset {
@@ -125,8 +127,14 @@ mod tests {
     #[test]
     fn the_hand_hud_preset_moves_the_hud_and_defaults_bring_it_back() {
         let mut s = VrSettings::horizon();
+        s.set("horizonHudArm", "RIGHT");
+        assert!(apply("defaults", &mut s));
+        assert_eq!(s.enum_name("vrHudLockMode"), "HEAD");
+        assert!(!s.bool("vrTouchHotbar"));
         assert!(apply("defaults_hand_hud", &mut s));
         assert_eq!(s.enum_name("vrHudLockMode"), "WRIST");
+        assert!(s.bool("vrTouchHotbar"));
+        assert_eq!(s.enum_name("horizonHudArm"), "RIGHT");
         s.set("visorHeightMode", "REAL_SIZE");
         s.set("visorSwingSpeedThreshold", "5.5");
         s.set("vrWorldRotationIncrement", "30.0");

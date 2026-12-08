@@ -73,6 +73,22 @@ impl VrSettings {
             _ => HudLock::Wrist,
         }
     }
+    /// Whether the HUD hangs in front of the eyes: locked to the head, or seated (which always
+    /// locks it there, `GuiHandler.extractGui`). Otherwise it rides on an arm.
+    pub fn hud_on_head(&self) -> bool {
+        self.seated() || self.hud_lock() == HudLock::Head
+    }
+    /// Horizon's `horizonHudArm`: the HUD rides on the right arm in the wrist and hand modes, the
+    /// left one otherwise. Vivecraft always puts it on the off hand (`MCVR.getAimRotation(1)`),
+    /// the left one unless the hands are reversed.
+    pub fn hud_on_right_arm(&self) -> bool {
+        self.enum_name("horizonHudArm") == "RIGHT"
+    }
+    /// Whether the HUD's arm is the main hand's: then the off hand touches its hotbar
+    /// (`InteractiveHotbarModule` touches it with the main hand, which holds no HUD there).
+    pub fn hud_on_main_arm(&self) -> bool {
+        self.hud_on_right_arm() != self.left_handed()
+    }
     fn free_move_of(&self, key: &str) -> FreeMove {
         match self.enum_name(key) {
             "HMD" => FreeMove::Hmd,
@@ -151,5 +167,28 @@ mod tests {
         s.set("inertiaFactor", "LARGE");
         assert_eq!(s.inertia_factor(), 0.25);
         assert_eq!(s.bow_mode(), BowMode::On);
+    }
+
+    #[test]
+    fn the_hud_arm_is_the_off_hands_unless_it_is_moved_to_the_main_one() {
+        let mut s = VrSettings::default();
+        // On the left arm, the off hand's for a right-handed player; the main hand touches.
+        assert!(!s.hud_on_head());
+        assert!(!s.hud_on_right_arm());
+        assert!(!s.hud_on_main_arm());
+        s.set("horizonHudArm", "RIGHT");
+        assert!(s.hud_on_main_arm());
+        // Reversed hands: the left arm is the main hand's, the right one the off hand's.
+        s.set_bool("reverseHands", true);
+        assert!(!s.hud_on_main_arm());
+        s.set("horizonHudArm", "LEFT");
+        assert!(s.hud_on_main_arm());
+        // Seated, or locked to the head, the HUD is in front of the eyes.
+        s.set("vrHudLockMode", "HEAD");
+        assert!(s.hud_on_head());
+        s.set("vrHudLockMode", "HAND");
+        assert!(!s.hud_on_head());
+        s.set_bool("seated", true);
+        assert!(s.hud_on_head());
     }
 }

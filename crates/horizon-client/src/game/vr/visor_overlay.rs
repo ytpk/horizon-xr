@@ -165,11 +165,18 @@ impl Game<'_> {
             );
             return Some(batch);
         }
-        // The movement state on the off hand, with the HUD on the wrist (the Hand HUD preset).
+        // The movement state on the HUD's arm (the off hand's in Visor), with the HUD on the
+        // wrist (the Hand HUD preset).
+        let settings = headset::settings();
+        let arm = if settings.hud_on_main_arm() {
+            headset::main_hand()
+        } else {
+            headset::off_hand()
+        };
         if hand == 0
-            && headset::settings().enum_name("vrHudLockMode") == "WRIST"
+            && settings.enum_name("vrHudLockMode") == "WRIST"
             && self.riding.is_none()
-            && let Some(hand) = headset::off_hand()
+            && let Some(hand) = arm
             && let Some(p) = self.player.as_ref()
             && let Some(icon) = movement_icon(
                 p.sprinting,
@@ -193,12 +200,13 @@ impl Game<'_> {
                 [cx - side / 2.0, cy - side / 2.0, side, side],
                 u32::MAX,
             );
-            // `defaults_hand_hud.yml`: offset (0.06, -0.0178, 0.2628) from the off hand, turned a
-            // quarter about Y from it, scale 0.05 of a 400 pixel overlay; the icon is 60 % of the
-            // panel's height, 0.03 m tall.
+            // `defaults_hand_hud.yml`: offset (0.06, -0.0178, 0.2628) from the off hand (the
+            // left), turned a quarter about Y from it, scale 0.05 of a 400 pixel overlay; the
+            // icon is 60 % of the panel's height, 0.03 m tall. Mirrored on the right arm.
+            let side = if settings.hud_on_right_arm() { -1.0 } else { 1.0 };
             let width = 0.05 * (batch.width / 400.0);
-            let pos = hand.grip.0 + hand.grip.1 * Vec3::new(0.06, -0.0178, 0.2628);
-            let rot = hand.grip.1 * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2);
+            let pos = hand.grip.0 + hand.grip.1 * Vec3::new(0.06 * side, -0.0178, 0.2628);
+            let rot = hand.grip.1 * Quat::from_rotation_y(std::f32::consts::FRAC_PI_2 * side);
             headset::set_overlay_at(slot, Some(headset::OverlaySpec::new(pos, rot, width)));
             return Some(batch);
         }

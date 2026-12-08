@@ -175,8 +175,9 @@ pub fn static_screen(play_area_depth: Option<f32>) -> Placement {
 #[derive(Clone, Copy, Debug)]
 pub struct HudInput {
     pub hmd: RoomPose,
-    /// The off hand's aim pose (the controller the HUD sits on).
-    pub off_aim: RoomPose,
+    /// The aim pose of the controller the HUD rides on: the one of the arm `horizonHudArm` names
+    /// (Vivecraft's is always the off hand's).
+    pub arm_aim: RoomPose,
     /// The main hand's aim pose (the seated alternative mode).
     pub main_aim: RoomPose,
     /// The skin has slim arms.
@@ -187,7 +188,8 @@ pub struct HudInput {
 /// `extractGui`'s HUD placement: `lock` is the setting (seated always locks to the head).
 /// Returns the placement and whether the hotbar can be touched (`HUD_POPUP`).
 pub fn place_hud(s: &VrSettings, i: &HudInput) -> (Placement, bool) {
-    let side = if s.left_handed() { -1.0 } else { 1.0 };
+    // Vivecraft's `reverseHands ? -1 : 1` for the off hand: 1 on the left arm, -1 on the right.
+    let side = if s.hud_on_right_arm() { -1.0 } else { 1.0 };
     if s.seated() || s.hud_lock() == HudLock::Head {
         let (rot, dir) = if s.seated() && s.bool("seatedHudAltMode") {
             (i.main_aim.rot, i.main_aim.dir())
@@ -211,8 +213,8 @@ pub fn place_hud(s: &VrSettings, i: &HudInput) -> (Placement, bool) {
             false,
         );
     }
-    let mut rot = i.off_aim.rot;
-    let pos = i.off_aim.pos;
+    let mut rot = i.arm_aim.rot;
+    let pos = i.arm_aim.pos;
     if s.hud_lock() == HudLock::Hand {
         rot = rot * Quat::from_rotation_x(PI * -0.2) * Quat::from_rotation_y(PI * 0.1 * side);
         (
@@ -271,22 +273,23 @@ pub fn cursor_uv(placement: &Placement, controller: &RoomPose, aspect: f32) -> V
     Vec2::new(-1.0, -1.0)
 }
 
-/// `InteractiveHotbarModule`: which hotbar slot (0..8, 9 the off hand's) the main hand
-/// touches. `scale` is the HUD's applied scale times the window's GUI scale over the largest
-/// one, `hotbar_rot` the HUD's rotation and `hotbar_pos` its middle.
+/// `InteractiveHotbarModule`: which hotbar slot (0..8, 9 the off hand's) the hand at `hand`
+/// touches (Vivecraft's main hand; here the one without the HUD, `hud_on_main_arm`). `scale`
+/// is the HUD's applied scale times the window's GUI scale over the largest one, `hotbar_rot`
+/// the HUD's rotation and `hotbar_pos` its middle.
 pub fn touched_hotbar_slot(
     s: &VrSettings,
     hotbar_pos: Vec3,
     hotbar_rot: Quat,
     local_offset: Vec3,
     scale: f32,
-    main_hand: Vec3,
+    hand: Vec3,
     spectator: bool,
 ) -> Option<usize> {
     let m = Mat3::from_quat(hotbar_rot);
     let start = m * (local_offset + Vec3::new(-0.32 * scale, -0.38 * scale, 0.0)) + hotbar_pos;
     let line = start - (m * Vec3::X * (0.64 * scale) + start);
-    let to_bar = start - main_hand;
+    let to_bar = start - hand;
     let dist = to_bar.cross(line).length() / line.length();
     if dist > 0.06 {
         return None;
@@ -295,7 +298,7 @@ pub fn touched_hotbar_slot(
     if fact < -1.0 {
         return None;
     }
-    let point = main_hand - (line * fact - to_bar);
+    let point = hand - (line * fact - to_bar);
     let size = line.length();
     let mut len = start.distance(point);
     if fact < 0.0 {
@@ -439,7 +442,7 @@ mod tests {
         let mut s = VrSettings::default();
         let input = HudInput {
             hmd: head(),
-            off_aim: RoomPose {
+            arm_aim: RoomPose {
                 pos: Vec3::new(-0.3, 1.1, -0.3),
                 rot: Quat::IDENTITY,
             },
@@ -451,7 +454,7 @@ mod tests {
         let (wrist, popup) = place_hud(&s, &input);
         assert_eq!(wrist.scale, 0.4);
         assert!(popup);
-        assert!((wrist.pos - input.off_aim.pos).length() < 1e-6);
+        assert!((wrist.pos - input.arm_aim.pos).length() < 1e-6);
         assert!((wrist.local.x + 0.136).abs() < 1e-6);
         s.set("vrHudLockMode", "HAND");
         let (hand, _) = place_hud(&s, &input);
@@ -468,10 +471,17 @@ mod tests {
             head_hud.pos
         );
         assert_eq!(head_hud.scale, 1.0);
-        // Left handed flips the side of the wrist.
+        // The right arm flips the side of the wrist; reversed hands alone do not move it.
         s.set("vrHudLockMode", "WRIST");
         s.set_bool("reverseHands", true);
-        assert!(place_hud(&s, &input).0.local.x > 0.0);
+        assert!(place_hud(&s, &input).0.local.x < 0.0);
+        s.set("horizonHudArm", "RIGHT");
+        let (right, _) = place_hud(&s, &input);
+        assert!((right.local.x - 0.136).abs() < 1e-6);
+        // Mirrored: it still faces out of the arm, and reads from the hand towards the elbow, as
+        // a right forearm held across the body points left.
+        assert!(((right.rot * Vec3::Z) - (wrist.rot * Vec3::Z)).length() < 1e-5);
+        assert!(((right.rot * Vec3::X) + (wrist.rot * Vec3::X)).length() < 1e-5);
     }
 
     #[test]

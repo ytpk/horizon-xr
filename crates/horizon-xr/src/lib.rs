@@ -1258,12 +1258,14 @@ impl Session {
             .map(|(_, q)| q)
             .or(head_pose.map(|(q, _)| q));
         input::set_aim(aim.map(input::angles));
-        // The HUD (`GuiHandler.extractGui`) and, touched with the main hand, its hotbar
-        // (`InteractiveHotbarModule`): the game picks the slot.
+        // The HUD (`GuiHandler.extractGui`) on the arm `horizonHudArm` names (0 the left
+        // controller, 1 the right) and, touched with the other hand, its hotbar
+        // (`InteractiveHotbarModule`, which touches with the main hand): the game picks the slot.
+        let arm = usize::from(settings.hud_on_right_arm());
         let (hud, popup) =
-            hud_placement(&settings, head_pose, controls.aim[off], controls.aim[main]);
+            hud_placement(&settings, head_pose, controls.aim[arm], controls.aim[main]);
         self.hud_at = hud.as_ref().map(Panel::placed);
-        let hud_slot = match (hud, controls.aim[main]) {
+        let hud_slot = match (hud, controls.aim[1 - arm]) {
             (Some(p), Some((hand, _)))
                 if !menu && !settings.seated() && popup && settings.bool("vrTouchHotbar") =>
             {
@@ -2790,12 +2792,12 @@ mod diag {
     }
 }
 
-/// The HUD's place this frame and whether its hotbar can be touched (`HUD_POPUP`). Without an
-/// off-hand controller the hand sits where a resting hand would.
+/// The HUD's place this frame and whether its hotbar can be touched (`HUD_POPUP`). Without the
+/// controller of the HUD's arm the hand sits where a resting hand would.
 fn hud_placement(
     settings: &input::VrSettings,
     head: Option<(Quat, Vec3)>,
-    off_aim: Option<actions::Pose>,
+    arm_aim: Option<actions::Pose>,
     main_aim: Option<actions::Pose>,
 ) -> (Option<Placement>, bool) {
     let Some((rot, pos)) = head else {
@@ -2809,10 +2811,16 @@ fn hud_placement(
             rot,
         },
     };
+    let arm_side = if settings.hud_on_right_arm() {
+        1.0
+    } else {
+        -1.0
+    };
+    let main_side = if settings.left_handed() { -1.0 } else { 1.0 };
     let input = HudInput {
         hmd,
-        off_aim: pose(off_aim, Vec3::new(-0.25, -0.5, -0.3)),
-        main_aim: pose(main_aim, Vec3::new(0.25, -0.5, -0.3)),
+        arm_aim: pose(arm_aim, Vec3::new(0.25 * arm_side, -0.5, -0.3)),
+        main_aim: pose(main_aim, Vec3::new(0.25 * main_side, -0.5, -0.3)),
         slim: false,
         world_scale: 1.0,
     };

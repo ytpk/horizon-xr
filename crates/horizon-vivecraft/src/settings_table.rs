@@ -26,6 +26,8 @@ pub const FREE_MOVE: &[&str] = &["CONTROLLER", "HMD", "RUN_IN_PLACE", "ROOM", "W
 pub const VISOR_HEIGHT_ADJUSTMENT: &[&str] = &["CAMERA_OFFSET", "WORLD_SCALE"];
 pub const VISOR_HEIGHT_UNITS: &[&str] = &["METRIC", "IMPERIAL"];
 pub const HUD_LOCK: &[&str] = &["WRIST", "HAND", "HEAD"];
+/// Horizon only: the arm the HUD rides on in the wrist and hand modes.
+pub const HUD_ARM: &[&str] = &["LEFT", "RIGHT"];
 pub const INERTIA_FACTOR: &[&str] = &["NONE", "NORMAL", "LARGE", "MASSIVE"];
 pub const KEYBOARD_THEME: &[&str] = &[
     "DEFAULT",
@@ -915,6 +917,14 @@ pub const DEFS: &[Def] = &[
         default: "1.0",
         range: Some((0.0f32, 4.0f32, 0.25f32)),
     },
+    // Horizon only: the arm the HUD and its hotbar ride on when locked to the wrist or the hand
+    // (Vivecraft's are always the off hand's); the other hand touches the slots. Left.
+    Def {
+        key: "horizonHudArm",
+        kind: Kind::Enum(HUD_ARM),
+        default: "LEFT",
+        range: None,
+    },
     Def {
         key: "forceGuiToHUD",
         kind: Kind::Bool,
@@ -1381,7 +1391,8 @@ pub const DEFS: &[Def] = &[
         range: None,
     },
     // Horizon only: which look-and-feel profile the file was last brought to (0 none, 1 Visor's
-    // defaults, see `settings::VISOR_PROFILE`); the game moves an older file over once.
+    // defaults, see `settings::VISOR_PROFILE`, 2 the HUD and its hotbar on the arm,
+    // `settings::ARM_HUD`); the game moves an older file over once.
     Def {
         key: "visorProfile",
         kind: Kind::Int,
