@@ -523,13 +523,9 @@ impl SwingWorld for GameSwing<'_, '_> {
             pos: hit.pos,
             face: face_of(hit.face),
             location: DVec3::from_array(hit.point),
-            // Match VoxelShape.clip's inside test, including starts on a face.
-            inside: hit.face == [0; 3]
-                || horizon_visor::tasks::swing::starts_inside_outline(
-                    from,
-                    to,
-                    &self.0.outline_boxes(hit.pos),
-                ),
+            // `clip_ray` runs `VoxelShape.clip`'s own inside test: the start nudged 0.001 of
+            // the way along the ray, so a start on a face pointing inward is inside too.
+            inside: hit.inside,
         })
     }
 

@@ -145,16 +145,6 @@ pub struct BlockHit {
     pub inside: bool,
 }
 
-/// VoxelShape.clip tests a point 0.001 of the segment beyond its start, not
-/// the face normal. A ray starting on a face and pointing inward is inside too.
-pub fn starts_inside_outline(from: DVec3, to: DVec3, boxes: &[[f64; 6]]) -> bool {
-    let probe = from + (to - from) * 0.001;
-    boxes.iter().any(|b| {
-        probe.cmpge(DVec3::new(b[0], b[1], b[2])).all()
-            && probe.cmplt(DVec3::new(b[3], b[4], b[5])).all()
-    })
-}
-
 /// An entity in the damage area.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EntityRef {
@@ -477,32 +467,6 @@ fn find_block_hit(
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn buried_tips_and_inward_face_starts_are_inside_for_every_block_face() {
-        let boxes = [[0.0, 0.0, 0.0, 1.0, 1.0, 1.0]];
-        for axis in 0..3 {
-            for side in [0.0, 1.0] {
-                let mut from = DVec3::splat(0.5);
-                from[axis] = side;
-                assert!(starts_inside_outline(from, DVec3::splat(0.5), &boxes));
-                let mut outside = from;
-                outside[axis] = if side == 0.0 { -0.1 } else { 1.1 };
-                assert!(!starts_inside_outline(outside, DVec3::splat(0.5), &boxes));
-            }
-        }
-        assert!(starts_inside_outline(
-            DVec3::splat(0.5),
-            DVec3::new(1.5, 0.5, 0.5),
-            &boxes
-        ));
-        let slab = [[0.0, 0.0, 0.0, 1.0, 0.5, 1.0]];
-        assert!(!starts_inside_outline(
-            DVec3::new(0.5, 0.75, 0.5),
-            DVec3::new(0.5, 0.0, 0.5),
-            &slab
-        ));
-    }
 
     #[test]
     fn mining_damage_is_identical_at_20_72_90_and_120_render_fps() {
