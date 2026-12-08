@@ -58,6 +58,10 @@ fn android_main(app: AndroidApp) {
             return;
         }
     };
+    // The screens vanilla lacks, the launcher room first, get Horizon's look, as the official
+    // executable gives it before its first window (`HORIZON_MENU_STYLE=vanilla` in launch.txt,
+    // read just above, keeps the engine's neutral one).
+    horizon_game::give_menu_look();
     // A developer's check of unpacking, downloading and preparing on the headset (provision.rs):
     // the game then starts on the resources it made.
     if let (Some(name), Some(internal)) = (

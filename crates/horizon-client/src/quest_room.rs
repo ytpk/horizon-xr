@@ -1592,7 +1592,8 @@ mod tests {
                 .count()
         };
         assert!(near(&on_empty) > near(&none));
-        // Pressed it takes the accent colour instead of white.
+        // Pressed it takes the accent colour instead of white. The engine's neutral look, which a
+        // test draws in, has a white accent: the Quest app gives Horizon's (`give_menu_look`).
         let colours = |batch: &HudBatch| {
             batch
                 .vertices
@@ -1604,7 +1605,11 @@ mod tests {
                 .map(|v| v.color)
                 .collect::<std::collections::HashSet<_>>()
         };
-        assert_ne!(colours(&on_empty), colours(&on_empty_down));
+        assert!(colours(&on_empty).contains(&0xFFFF_FFFF));
+        assert!(colours(&on_empty_down).contains(&color::accent()));
+        if color::accent() != 0xFFFF_FFFF {
+            assert_ne!(colours(&on_empty), colours(&on_empty_down));
+        }
     }
 
     #[test]

@@ -16,6 +16,10 @@ crate-type = ["cdylib"]
 horizon-client = { path = "../horizon-client", default-features = false }
 # The engine's start (`main_with`): mod loading above the engine, as `horizon-game` starts it.
 horizon-mod-host = { path = "../horizon-mod-host", default-features = false }
+# Horizon's look for the screens vanilla lacks (the launcher room, the keyboard, the boot screen),
+# given before the game starts as `horizon-game`'s `main` gives it (`give_menu_look`); without it
+# they draw in the engine's neutral look: a white accent and the resource pack's font.
+horizon-game = { path = "../horizon-game", default-features = false }
 horizon-xr = { path = "../horizon-xr" }
 # Unpacking the bundled runtime, downloading from Mojang and preparing, on the headset.
 horizon-quest-launcher = { path = "../horizon-quest-launcher" }
