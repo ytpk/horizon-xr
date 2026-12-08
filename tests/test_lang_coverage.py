@@ -1,8 +1,10 @@
 import contextlib
 import io
 import json
+import os
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 from tools import lang_coverage
@@ -12,10 +14,11 @@ def write(folder: Path, name: str, body: str) -> None:
     (folder / name).write_text(body, encoding="utf-8")
 
 
-def run(*arguments: str) -> tuple[int, str, str]:
-    """The tool's exit code and its two streams."""
+def run(*arguments: str, agent: bool = False) -> tuple[int, str, str]:
+    """The tool's exit code and its two streams, run by a person (or, with `agent`, in an agent's shell)."""
     out, err = io.StringIO(), io.StringIO()
-    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+    shell = {name: "1" if agent else "" for name in lang_coverage.AGENT_VARIABLES}
+    with mock.patch.dict(os.environ, shell), contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
         code = lang_coverage.main(list(arguments))
     return code, out.getvalue(), err.getvalue()
 
@@ -192,6 +195,19 @@ class ReviewTests(unittest.TestCase):
             code, _, err = run(*common, "--lang", "xx_yy", "--mark-reviewed", "nosuch")
             self.assertEqual(code, 1)
             self.assertIn("no key 'nosuch'", err)
+
+    def test_an_agent_session_cannot_mark_text_reviewed(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            game, launcher, review = Path(tmp) / "game", Path(tmp) / "launcher", Path(tmp) / "review"
+            game.mkdir()
+            launcher.mkdir()
+            write(game, "en_us.json", '{\n  "a": "Apple"\n}\n')
+            write(game, "xx.json", '{\n  "a": "Manzana"\n}\n')
+            common = ("--game-dir", str(game), "--launcher-dir", str(launcher), "--review-dir", str(review))
+            code, _, err = run(*common, "--lang", "xx", "--mark-reviewed", "a", agent=True)
+            self.assertEqual(code, 2)
+            self.assertIn("agent", err)
+            self.assertFalse((review / "game" / "xx.json").exists())
 
     def test_mark_reviewed_refuses_what_it_cannot_tell_apart(self):
         with tempfile.TemporaryDirectory() as tmp:

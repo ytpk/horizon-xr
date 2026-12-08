@@ -1134,6 +1134,7 @@ mod button_label_tests {
         Text::literal("W".repeat(n))
     }
     /// The calls of one button: its sprite, then (the scissor,) the label.
+    #[expect(clippy::disallowed_methods, reason = "the test draws the face directly")]
     fn draw(m: &Measure, text: &Text, w: i32, now_ms: i64) -> Vec<Draw> {
         let mut out = Vec::new();
         button(&mut out, m, text, 10, 20, w, 20, true, false, now_ms);

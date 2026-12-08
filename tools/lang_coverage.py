@@ -36,6 +36,7 @@ It needs no `.local/`, and writes nothing but the review record, and that only w
 
 import argparse
 import json
+import os
 import re
 import sys
 from dataclasses import dataclass, field
@@ -424,9 +425,17 @@ def main(argv: list[str] | None = None) -> int:
     return 0
 
 
+# Set in an agent's shell: Claude Code exports CLAUDECODE; other agents' setups export HORIZON_AGENT=1.
+AGENT_VARIABLES = ("CLAUDECODE", "HORIZON_AGENT")
+
+
 def mark_command(args, codes: set[str]) -> int:
     """`--mark-reviewed`: one file, named by `--lang`; --game-only or --launcher-only picks the
     folder when the code is in both."""
+    if any(os.environ.get(name) for name in AGENT_VARIABLES):
+        print("--mark-reviewed records that a person who speaks the language checked the text: an agent's "
+              "session never runs it (docs/translations.md)", file=sys.stderr)
+        return 2
     if len(codes) != 1:
         print("--mark-reviewed needs exactly one --lang code", file=sys.stderr)
         return 2

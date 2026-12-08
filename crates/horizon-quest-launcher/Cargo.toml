@@ -27,3 +27,6 @@ libc = "0.2"
 # switch HORIZON_QUEST_NO_GATE=1 then skips the ownership gate, to check download and prepare
 # with no account. A normal build does not contain that code path at all.
 dev-no-gate = []
+
+[lints]
+workspace = true

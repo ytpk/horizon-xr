@@ -227,6 +227,7 @@ impl StudioUi {
     }
 
     /// Draw the Studio Browser screen.
+    #[expect(clippy::disallowed_methods, reason = "paints only; this fn registers each button's rect for controllers and narration (widgets::record / target)")]
     pub fn draw(
         &mut self,
         batch: &mut HudBatch,

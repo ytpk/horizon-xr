@@ -253,6 +253,7 @@ impl TimelineUi {
         );
     }
 
+    #[expect(clippy::disallowed_methods, reason = "known gap: the replay studio timeline does not register these buttons, so controllers cannot reach them")]
     fn render_header(
         &self,
         batch: &mut HudBatch,

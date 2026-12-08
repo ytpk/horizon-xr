@@ -1170,6 +1170,7 @@ impl Game<'_> {
     /// The Leave Bed button's draws. It registers as a button
     /// (`widgets::record`), so the pad's and the keyboard's focus reach it (the
     /// pad's starts on it) and `horizon-ctl click-button` finds it.
+    #[expect(clippy::disallowed_methods, reason = "paints only; this fn registers each button's rect for controllers and narration (widgets::record / target)")]
     fn leave_bed_draws(
         m: &Measure,
         mouse: (i32, i32),

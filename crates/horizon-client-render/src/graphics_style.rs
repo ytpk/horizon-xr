@@ -380,6 +380,7 @@ mod tests {
     /// A label wider than its widget slides inside the widget's box instead of being cut by
     /// characters; a short one stays centred.
     #[test]
+    #[expect(clippy::disallowed_methods, reason = "the test draws the face directly")]
     fn long_labels_stay_in_the_widget_and_short_ones_centred() {
         let atlas = atlas();
         let rect = [10.0, 20.0, 100.0, 20.0];

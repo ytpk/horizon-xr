@@ -1,5 +1,10 @@
 # `keys.contains(&KeyCode::ShiftLeft)` reads a mapping by its default key: ask by `Action`, so the
 # mapping is named and every device that can hold it counts.
+#
+# A screen's buttons must reach controllers and the narrator: the paint-only button faces are allowed only
+# where the caller registers the rect itself (an `#[expect]` with its reason).
 disallowed-methods = [
     { path = "horizon_client_input::held::HeldKeys::contains", reason = "use `held(Action::..)`, or `raw` for a key that is no mapping's default", allow-invalid = true },
+    { path = "horizon_client_render::graphics_style::button", reason = "paints only, so controllers and narration cannot reach it: draw with `ui::button` or `settings_shell::foot_button`, or register the rect (`widgets::record`, `widgets::target`) and the rest of the screen, since registering part of a screen ends its crosshair", allow-invalid = true },
+    { path = "horizon_client_render::screen_draw::button", reason = "paints only, so controllers and narration cannot reach it: draw with `ui::button` or `settings_shell::foot_button`, or register the rect (`widgets::record`, `widgets::target`) and the rest of the screen, since registering part of a screen ends its crosshair", allow-invalid = true },
 ]

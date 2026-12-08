@@ -962,6 +962,7 @@ impl PackScreen {
 
     /// The shown screen's calls (`Screen.extractRenderState`); `blink_ms`
     /// is the time since the search box took the focus.
+    #[expect(clippy::disallowed_methods, reason = "predates the lint: whether controllers reach every button drawn here is unverified")]
     pub fn draw(&self, m: &Measure, mouse: (i32, i32), blink_ms: u64, now_ms: i64) -> Vec<Draw> {
         let mut out = Vec::new();
         // PackSelectionScreen, or the ConfirmScreen over it (its title and
@@ -1141,6 +1142,7 @@ impl PackScreen {
     /// Horizon's Add button, and the screen it opens. Nothing is drawn
     /// unless the player turned `packBrowser` on, so the screen's vanilla
     /// parity is untouched by default.
+    #[expect(clippy::disallowed_methods, reason = "predates the lint: whether controllers reach every button drawn here is unverified")]
     fn draw_browser(&self, out: &mut Vec<Draw>, m: &Measure, mouse: (i32, i32), now_ms: i64) {
         if !self.browsing_allowed {
             return;
@@ -1422,6 +1424,7 @@ impl PackScreen {
     }
     /// The footer's two buttons, "Open Pack Folder" and "Done", over their
     /// labels; a label wider than its button scrolls with the clock.
+    #[expect(clippy::disallowed_methods, reason = "predates the lint: whether controllers reach every button drawn here is unverified")]
     fn draw_footer(
         &self,
         out: &mut Vec<Draw>,

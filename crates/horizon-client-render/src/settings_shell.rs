@@ -474,6 +474,7 @@ pub(crate) struct RowView<'a> {
 }
 
 /// A setting's row at `y`, its name on the left and its control on the right.
+#[expect(clippy::disallowed_methods, reason = "paints only; this fn registers each button's rect for controllers and narration (widgets::record / target)")]
 pub(crate) fn row(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, y: f32, view: &RowView) {
     let &RowView {
         label,
@@ -675,6 +676,7 @@ struct PadRow<'a> {
 /// A controller binding's row at `y`: its name, a chip with the bound button's art ("Not Bound"
 /// while nothing is), marked "> <" in yellow while it waits and "[ ]" while its button does
 /// something else too, and its reset at the end.
+#[expect(clippy::disallowed_methods, reason = "paints only; this fn registers each button's rect for controllers and narration (widgets::record / target)")]
 fn pad_row(batch: &mut HudBatch, atlas: &HudAtlas, cols: &Columns, y: f32, view: &PadRow) {
     let &PadRow {
         label,
