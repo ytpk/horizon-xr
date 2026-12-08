@@ -41,6 +41,14 @@ fn tr(key: &str) -> Text {
     Text::translate(key, &[])
 }
 
+/// The VR settings' Graphics Preset button: "Graphics Preset: Quest 3/3S".
+fn graphics_preset_label(preset: crate::graphics::Preset) -> Text {
+    generic(
+        "horizon.vr.graphics_preset",
+        tr(&format!("horizon.vr.graphics_preset.{}", preset.name())),
+    )
+}
+
 /// False only in a game built without the `horizon-extras` feature (docs/forking.md), which says
 /// so once at startup: the Options screen then has vanilla's Telemetry Data slot instead of
 /// Horizon Settings and Mods, and Credits & Attribution names the official build.
@@ -1627,6 +1635,9 @@ pub(crate) enum Act {
     VrResetOrigin,
     /// A Visor settings preset (`horizon_visor::presets`) laid over the VR settings.
     VrPreset(&'static str),
+    /// The VR settings' Graphics Preset: Horizon's next graphics preset, applied
+    /// (`graphics::apply_preset`, as Video Settings' Horizon Preset does on a desktop).
+    GraphicsPreset,
     /// The VR options' Calibrate Height: the player's height from how they stand now.
     VrCalibrateHeight,
     /// PvP & HUD's PvP preset (`pvp::apply_preset`).
@@ -2384,6 +2395,13 @@ impl OptionsUi {
             Act::VrRadialReset => radial::reset(std::sync::Arc::make_mut(&mut s.vr)),
             Act::VrPreset(id) => {
                 horizon_visor::presets::apply(id, std::sync::Arc::make_mut(&mut s.vr));
+            }
+            Act::GraphicsPreset => {
+                let offered = crate::graphics::Preset::offered();
+                let i = offered.iter().position(|p| *p == s.horizon.preset);
+                let next = offered[i.map_or(0, |i| (i + 1) % offered.len())];
+                crate::graphics::apply_preset(next, s);
+                s.horizon.preset = next;
             }
             Act::VrQuickSelect(i) => {
                 self.vr_quick_commit(s);
@@ -3182,6 +3200,13 @@ impl OptionsUi {
                         )),
                         Entry::Preset(preset) => horizon_visor::presets::by_id(preset)
                             .map(|p| button(0.0, 0.0, 150.0, tr(p.name_key), Act::VrPreset(p.id))),
+                        Entry::GraphicsPreset => Some(button(
+                            0.0,
+                            0.0,
+                            150.0,
+                            graphics_preset_label(s.horizon.preset),
+                            Act::GraphicsPreset,
+                        )),
                         Entry::Blank => None,
                     }
                 };
@@ -3848,6 +3873,7 @@ impl OptionsUi {
                         | Act::VrRadialSlot(_)
                         | Act::VrRadialReset
                         | Act::VrPreset(_)
+                        | Act::GraphicsPreset
                         | Act::VrQuickSelect(_)
                         | Act::VrQuickReset => {
                             self.vr_edit_act(s, act);
@@ -4918,6 +4944,7 @@ impl OptionsUi {
                         | Act::VrRadialSlot(_)
                         | Act::VrRadialReset
                         | Act::VrPreset(_)
+                        | Act::GraphicsPreset
                         | Act::VrQuickSelect(_)
                         | Act::VrQuickReset => {
                             self.vr_edit_act(s, &act);
@@ -7132,6 +7159,54 @@ mod tests {
         assert_eq!(ui.extras.scroll_amount(), 2.0 * one);
         ui.scroll_at(&s, short, (0.0, 0.0), 2.0);
         assert_eq!(ui.extras.scroll_amount(), 0.0);
+    }
+
+    #[test]
+    fn the_vr_settings_step_and_apply_horizons_graphics_preset() {
+        use horizon_vivecraft::pages::PageId;
+        let atlas = atlas();
+        let size = (480.0, 480.0);
+        for page in [PageId::Presets, PageId::VRendering] {
+            let mut s = Settings::default();
+            s.horizon.preset = crate::graphics::Preset::Balanced;
+            let mut ui = OptionsUi::default();
+            ui.show(Page::Vr(page));
+            let (widgets, _, _, _) = ui.layout(&s, size.0, size.1);
+            let button = widgets
+                .iter()
+                .find(|wd| {
+                    matches!(
+                        wd.kind,
+                        WKind::Button {
+                            act: Act::GraphicsPreset,
+                            ..
+                        }
+                    )
+                })
+                .unwrap_or_else(|| panic!("{page:?} has the Graphics Preset button"));
+            let WKind::Button { label, .. } = &button.kind else {
+                unreachable!()
+            };
+            // "Graphics Preset: Balanced" in English (no language is loaded here).
+            assert_eq!(
+                *label,
+                graphics_preset_label(crate::graphics::Preset::Balanced)
+            );
+            let events = ui.click(
+                &mut s,
+                &atlas,
+                button.x + 2.0,
+                button.y + 2.0,
+                size,
+                [854, 480],
+                false,
+                false,
+            );
+            assert!(events.contains(&Event::Changed), "{events:?}");
+            // The next preset, applied as Video Settings' Horizon Preset applies it.
+            assert_eq!(s.horizon.preset, crate::graphics::Preset::Quality);
+            assert_eq!(s.render_distance, 16);
+        }
     }
 
     #[test]

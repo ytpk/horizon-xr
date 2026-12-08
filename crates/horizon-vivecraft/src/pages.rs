@@ -175,6 +175,9 @@ pub enum Entry {
     QuickCommands,
     /// A button that lays a settings preset over the VR settings (Horizon's Visor page).
     Preset(&'static str),
+    /// Horizon's graphics preset (the Quest 3/3S one first), stepped and applied from a headset's
+    /// VR settings: a desktop has it in Video Settings, a headset only here.
+    GraphicsPreset,
     /// An empty cell.
     Blank,
 }
@@ -198,10 +201,14 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Entry::Page(PageId::World),
         ],
         PageId::Presets => vec![
+            Entry::GraphicsPreset,
+            Blank,
             Entry::Preset("defaults"),
             Entry::Preset("defaults_hand_hud"),
         ],
         PageId::VRendering => vec![
+            Entry::GraphicsPreset,
+            Opt("horizonRefreshRate"),
             Opt("renderScaleFactor"),
             Opt("horizonMultiview"),
             Opt("horizonFoveatedMultiview"),
@@ -266,6 +273,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Opt("walkUpBlocks"),
             Opt("autoSprint"),
             Opt("autoSprintThreshold"),
+            Opt("horizonServerAnalogMove"),
         ],
         PageId::Immersion => vec![
             Opt("realisticSneakEnabled"),
@@ -294,6 +302,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Opt("headHudScale"),
             Opt("hudOpacity"),
             Opt("horizonKeyboardHints"),
+            Opt("horizonOffhandCrosshair"),
         ],
         PageId::Hotbar => vec![
             Opt("visorHotbarCenterRadius"),
@@ -384,6 +393,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
                 Opt("useCrosshairOcclusion"),
                 Opt("crosshairScalesWithDistance"),
                 Opt("horizonKeyboardHints"),
+                Opt("horizonOffhandCrosshair"),
                 Opt("chatNotifications"),
             ];
             let notif = s.enum_name("chatNotifications");
@@ -403,6 +413,8 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             v
         }
         PageId::Rendering => vec![
+            Entry::GraphicsPreset,
+            Blank,
             Opt("renderScaleFactor"),
             Opt("horizonRefreshRate"),
             Opt("horizonDynamicResolution"),
@@ -498,6 +510,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
                     Opt("autoSprintThreshold"),
                     Opt("analogMovement"),
                     Opt("digitalMovementDeadzone"),
+                    Opt("horizonServerAnalogMove"),
                 ]
             };
             if s.bool("fovReduction") {

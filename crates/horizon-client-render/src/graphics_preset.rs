@@ -122,7 +122,8 @@ fn table(preset: Preset) -> Option<Table> {
             dither_cutout_mips: true,
         },
         // A Quest 3 or 3S (one GPU, the 3S with fewer pixels per eye): the distance that keeps
-        // the refresh rate of `QUEST_VR` on a Quest 3 (docs/quest-foveated-multiview.md), the
+        // the refresh rate of `QUEST_VR` on a Quest 3 (docs/quest-foveated-multiview.md: 9 to
+        // 11 ms of GPU a frame looking far over a player's world, 2026-12-08), the
         // clouds, shadows and simulation distance of horizon-quest's first-start options, fewer
         // particles, mipmaps against the shimmer of distant blocks in the lenses, and nothing
         // that keeps the world out of the single multiview pass: no FXAA, the world at its full
@@ -150,14 +151,16 @@ fn table(preset: Preset) -> Option<Table> {
 
 /// The VR settings the Quest 3/3S preset sets with its table: the single stereo pass straight
 /// into the runtime's two-layer images (+40% frames at 16 chunks on a Quest 3), the refresh rate
-/// that distance holds (120 FPS with 2 ms to spare there), the runtime's recommended eye size,
+/// that distance holds wherever the player looks: 90 Hz, 11.1 ms a frame (120 Hz held a still
+/// view with 2 ms to spare, but a player's world seen from a hill took 9 to 11 ms of GPU and
+/// ran at 80 of 120 frames, which judders), the runtime's recommended eye size,
 /// and LOW fixed foveation kept in that pass: nearly all of HIGH's 0.6 ms, for lens edges that
 /// look nearly the same in a screenshot (read at the next start), and occlusion culling (also
 /// read at the next start: up to 4 ms a frame less where the view is blocked).
 pub const QUEST_VR: &[(&str, &str)] = &[
     ("horizonMultiview", "true"),
     ("horizonNativeStereo", "true"),
-    ("horizonRefreshRate", "120.0"),
+    ("horizonRefreshRate", "90.0"),
     ("renderScaleFactor", "1.0"),
     ("horizonLeanOpaque", "true"),
     ("horizonLeanCutout", "true"),
@@ -255,7 +258,7 @@ mod quest_tests {
             let vr = std::sync::Arc::make_mut(&mut s.vr);
             vr.set("horizonMultiview", "false");
             vr.set("horizonNativeStereo", "false");
-            vr.set("horizonRefreshRate", "72.0");
+            vr.set("horizonRefreshRate", "120.0");
         }
         apply_preset(Preset::Quest, &mut s);
         assert_eq!(s.horizon.preset, Preset::Quest);

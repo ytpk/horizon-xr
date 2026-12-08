@@ -20,12 +20,15 @@ Open **Settings → Graphics** before starting the game:
 - VR performance: optional GPU-aware adaptive resolution, Meta Quest Super
   Resolution, and fixed foveation. All are off by default.
 
-In the game, **Video Settings → General → Horizon Preset** offers **Quest 3/3S** on a
-headset: 12 chunks, the headset's lighter options, nothing that keeps the world out of
-multiview, and in the VR settings multiview with the native stereo swapchain, 120 Hz, the
+In the game, **VR Settings → Presets → Graphics Preset** (and the top of VR Settings →
+Rendering) offers **Quest 3/3S** on a headset, whose Video Settings no longer list Horizon
+Preset: 12 chunks, the headset's lighter options, nothing that keeps the world out of
+multiview, and in the VR settings multiview with the native stereo swapchain, 90 Hz, the
 runtime's recommended eye size and LOW foveation kept in multiview
-(`graphics_preset.rs`, `QUEST_VR`). On a Quest 3, 12 chunks hold 120 FPS with about 2 ms
-of GPU time to spare; 16 chunks reach 106 FPS without foveation, 114 with LOW.
+(`graphics_preset.rs`, `QUEST_VR`). On a Quest 3, 12 chunks held 120 FPS with about 2 ms
+of GPU time to spare in a still test view, but a player's world seen while flying took 9 to
+11 ms (0.9 to 1.4 million indices) and ran at 80 of 120 frames: hence 90 Hz (11.1 ms).
+16 chunks reach 106 FPS without foveation, 114 with LOW.
 
 Fixed foveation is read when the XR instance/session is created: changing its
 saved level requires restarting the app, not just pressing Play. Existing

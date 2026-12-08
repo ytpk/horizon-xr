@@ -1681,6 +1681,24 @@ pub const DEFS: &[Def] = &[
         default: "false",
         range: None,
     },
+    // Horizon only: the crosshair at the end of the off hand's aim too, whose trigger attacks
+    // and uses as the main hand's does (Vivecraft draws the main hand's alone): on.
+    Def {
+        key: "horizonOffhandCrosshair",
+        kind: Kind::Bool,
+        default: "true",
+        range: None,
+    },
+    // Horizon only: on another's server, the stick moves the player at its own angle and speed
+    // as in a world of one's own (Vivecraft's way) instead of as the movement keys it presses
+    // (8 directions, full speed), which are all such a server hears: off, since an anticheat
+    // that predicts movement from those keys pulls an analog move back.
+    Def {
+        key: "horizonServerAnalogMove",
+        kind: Kind::Bool,
+        default: "false",
+        range: None,
+    },
     // Horizon only: the stereo world pass leaves out the sections its last occlusion tests did
     // not see (`cull::Cull::recall`): on, as measured on a Quest 3 (docs/quest-occlusion.md);
     // read when the renderer is made, `HORIZON_QUEST_OCCLUSION=0` or `1` wins.

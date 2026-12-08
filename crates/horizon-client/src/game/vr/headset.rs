@@ -1001,15 +1001,55 @@ impl Game<'_> {
             crosshair_state("hidden: its setting, the HUD hidden or an action in hand");
             return;
         }
+        // Visor's crosshair (`HandEffectCrosshair`) is the vanilla crosshair sprite. The GUI
+        // atlas keys its sprites by their path under `textures/` (`gui/sprites/hud/crosshair`),
+        // not by the sprite id the HUD draws with.
+        let Some(sprite) = self.gui.atlas.sprites.get("gui/sprites/hud/crosshair").copied() else {
+            crosshair_state("hidden: no gui/sprites/hud/crosshair in the GUI atlas");
+            return;
+        };
         let Some(target) = self.headset_target(false) else {
             crosshair_state("hidden: no aim ray (untracked or seated)");
             return;
         };
+        // Vivecraft's yaw is the world's, ours is the play space's.
+        let aim = headset::aim().unwrap_or([self.yaw, self.pitch]);
+        self.push_crosshair(&settings, camera, &target, [aim[0] + body, aim[1]], sprite);
+        // The off hand's too (`horizonOffhandCrosshair`, Horizon's): its trigger attacks and
+        // uses as the main hand's does, aimed from it (`headset_off_acts`).
+        if settings.bool("horizonOffhandCrosshair")
+            && headset::off_hand().is_some()
+            && let Some(target) = self.headset_target(true)
+        {
+            let along = glam::DVec3::from_array(target.end) - glam::DVec3::from_array(target.start);
+            let dir = along.normalize_or_zero();
+            // Minecraft's yaw and pitch of the ray (`Vec3.directionFromRotation` turned round).
+            let yaw = (-dir.x).atan2(dir.z).to_degrees() as f32;
+            let pitch = (-dir.y).clamp(-1.0, 1.0).asin().to_degrees() as f32;
+            if dir != glam::DVec3::ZERO {
+                self.push_crosshair(&settings, camera, &target, [yaw, pitch], sprite);
+            }
+        }
+        crosshair_state("made");
+    }
+
+    /// One hand's crosshair (`VREffectsHelper.extractCrosshairState`, Visor's
+    /// `HandEffectCrosshair`): a quad of `crosshairScale` * 0.125 m half width where `target`'s
+    /// ray ends, laid on the face it meets (or across the aim, `aim` the ray's world yaw and
+    /// pitch, in the air), half bright on a miss, drawn over everything
+    /// (`depthFunc(GL_ALWAYS)`) with the GUI hands (`hand_crosshair`).
+    fn push_crosshair(
+        &mut self,
+        settings: &horizon_vivecraft::settings::VrSettings,
+        camera: [f64; 3],
+        target: &RayTarget,
+        aim: [f32; 2],
+        sprite: horizon_client::hud::Rect,
+    ) {
         let distance = (0..3)
             .map(|i| (target.end[i] - target.start[i]).powi(2))
             .sum::<f64>()
             .sqrt() as f32;
-        let aim = headset::aim().unwrap_or([self.yaw, self.pitch]);
         let face = target.hit.flatten().map(|n| match n {
             [0, -1, 0] => Face::Down,
             [0, 1, 0] => Face::Up,
@@ -1018,26 +1058,15 @@ impl Game<'_> {
             [-1, 0, 0] => Face::West,
             _ => Face::East,
         });
-        // Vivecraft's yaw is the world's, ours is the play space's.
-        let yaw = aim[0] + body;
         let quad = crosshair::quad(
-            &settings,
+            settings,
             face,
             target.hit.is_some(),
-            yaw,
+            aim[0],
             aim[1],
             distance,
             1.0,
         );
-        // Visor's crosshair (`HandEffectCrosshair`): the vanilla crosshair sprite on a quad of
-        // `crosshairScale` * 0.125 m half width, laid on the face it meets (or across the aim in
-        // the air), half bright on a miss, drawn over everything (`depthFunc(GL_ALWAYS)`) with
-        // the GUI hands (`hand_crosshair`). The GUI atlas keys its sprites by their path under
-        // `textures/` (`gui/sprites/hud/crosshair`), not by the sprite id the HUD draws with.
-        let Some(sprite) = self.gui.atlas.sprites.get("gui/sprites/hud/crosshair").copied() else {
-            crosshair_state("hidden: no gui/sprites/hud/crosshair in the GUI atlas");
-            return;
-        };
         let centre = glam::DVec3::from_array(target.end)
             + (quad.right.cross(quad.up) * 0.01 * if face.is_some() { 1.0 } else { -1.0 })
                 .as_dvec3();
@@ -1062,7 +1091,6 @@ impl Game<'_> {
         // Both sides: the sprite shows from either, whatever way the quad faces.
         self.hand_crosshair.extend(quad_corners);
         self.hand_crosshair.extend(quad_corners.into_iter().rev());
-        crosshair_state("made");
     }
 }
 

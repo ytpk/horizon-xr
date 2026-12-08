@@ -60,15 +60,19 @@ Actual Quest FPS improvement still needs testing.
 
 ## Quest 3/3S graphics preset
 
-On the headset, **Options → Video Settings → General → Horizon Preset** offers **Quest 3/3S**
-first. It sets the game's options for the Quest's GPU: 12 chunks of render distance, 6 of
+On the headset, the VR settings offer it: **VR Settings → Presets → Graphics Preset** (also
+at the top of **VR Settings → Rendering**) steps through the graphics presets, **Quest 3/3S**
+first; a headset's Video Settings no longer show Horizon Preset (a desktop's still do). It sets
+the game's options for the Quest's GPU: 12 chunks of render distance, 6 of
 simulation distance, fast clouds, fewer particles, no entity shadows, mipmaps, fast leaves,
 no FXAA and the world at full resolution. It also sets the VR settings: multiview straight
-into the native stereo swapchain, 120 Hz, the runtime's recommended eye size, LOW fixed
+into the native stereo swapchain, 90 Hz, the runtime's recommended eye size, LOW fixed
 foveation with multiview + foveation, and occlusion culling (both take effect at the next
-start; [occlusion](docs/quest-occlusion.md)). Measured on
-a Quest 3, 12 chunks hold 120 FPS with about 2 ms to spare. Changing any option afterwards
-makes the preset Custom; the VR settings keep what was set.
+start; [occlusion](docs/quest-occlusion.md)). 90 Hz because 120 Hz did not hold where the
+view is open: a still test view at 12 chunks took 5.3 ms of GPU, but a player's own world
+seen while flying took 9 to 11 ms and ran at 80 of 120 frames. Changing any option afterwards
+makes the preset Custom; the VR settings keep what was set (120 Hz stays a choice under
+Rendering).
 
 ## Foveated multiview
 

@@ -1460,10 +1460,12 @@ impl Item {
     }
 }
 
-/// Whether a setting is on the screen now: Upscaling only while TAA is, which does it.
+/// Whether a setting is on the screen now: Upscaling only while TAA is, which does it; Horizon
+/// Preset only without a headset, whose VR settings have it (`Entry::GraphicsPreset`).
 fn shown(item: Item, s: &Settings) -> bool {
     match item {
         Item::Horizon(H::Upscaling) => s.horizon.taa,
+        Item::Horizon(H::Preset) => !crate::gfx::headset::installed(),
         Item::Extra(crate::extras::Item::Fullbright) => !s.fullbright_held,
         _ => true,
     }

@@ -245,8 +245,11 @@ impl Game<'_> {
         // On a server (not this game's own server thread), the stick moves as the keys it sets do
         // (`KeyboardInput.tick`: 8 directions, full speed). The server only hears those keys
         // (`ServerboundPlayerInputPacket`), and an anticheat that predicts from them pulls back
-        // a player moving at the stick's own angle and speed.
-        if external_server {
+        // a player moving at the stick's own angle and speed. A headset's player can choose
+        // Vivecraft's analog move there too (`horizonServerAnalogMove`).
+        let analog_on_server = horizon_client::headset::active()
+            && horizon_client::headset::settings().bool("horizonServerAnalogMove");
+        if external_server && !analog_on_server {
             keys.analog = None;
         }
         let keys = self.mod_movement_keys(keys);
