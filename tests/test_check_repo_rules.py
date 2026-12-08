@@ -15,6 +15,16 @@ class RepoRulesTest(unittest.TestCase):
     def test_dev_tools_in_their_folders_pass(self):
         self.assertEqual(check_repo_rules.check(TREE, base_files=TREE), [])
 
+    def test_a_crates_own_tools_folder_holds_dev_tools(self):
+        self.assertEqual(check_repo_rules.check(TREE | {"crates/horizon-protocol/tools/audit.py"}), [])
+
+    def test_only_the_crate_maps_manifests_need_a_description(self):
+        files = {"crates/a/Cargo.toml", "launcher/Cargo.toml", "crates/a/tools/gen/Cargo.toml",
+                 "tests/view-mod/Cargo.toml", "docs/modding/examples/hello/Cargo.toml",
+                 "third_party/wgpu-core/Cargo.toml", "Cargo.toml"}
+        self.assertEqual(check_repo_rules.crate_manifests(files),
+                         ["crates/a/Cargo.toml", "launcher/Cargo.toml"])
+
     def test_python_or_java_beside_the_game_fails(self):
         problems = check_repo_rules.check(TREE | {"crates/horizon-client/build_helper.py",
                                                   "packaging/quest/Exporter.java"})

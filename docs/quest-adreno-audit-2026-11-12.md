@@ -92,7 +92,7 @@ Adreno compiler behaviour, foveation or tile-renderer cost.
 | Python suite after repairing language-file whitespace | 831 tests, OK, 4 skipped. The 15 language-coverage tests also pass separately. |
 | Renderer doc tests | 8 passed. |
 | Formatting, public tree, layers, file size | Passed. |
-| Built-in address check | Existing failures in unchanged `options_ui.rs`, `game/quest_room.rs`, and Quest launcher's `news.rs`. |
+| Built-in address check | Existing failures in unchanged `options_ui.rs`, `game/vr/quest_room.rs`, and Quest launcher's `news.rs`. |
 | APK prerequisites | `sh build-apk.sh --check` stops at missing `javac`; no APK built or headset performance measured. |
 
 The final renderer failures are the two crash-report source-location tests

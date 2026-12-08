@@ -26,10 +26,10 @@ HARNESSES = ("tools/test_*_parity.py", "mods/horizon/src/test/java/dev/horizonla
 
 
 def misplaced(files):
-    """Python or Java files outside the dev-tool folders."""
+    """Python or Java files outside the dev-tool folders (a crate's own `tools/` is one)."""
     return sorted(f for f in files
                   if any(fnmatch.fnmatchcase(f.rsplit("/", 1)[-1], p) for p in DEV_LANGUAGES)
-                  and not f.startswith(DEV_TOOL_DIRS))
+                  and not f.startswith(DEV_TOOL_DIRS) and not re.match(r"crates/[^/]+/tools/", f))
 
 
 def harnesses(files):
@@ -60,11 +60,15 @@ def check(files, base_files=None, manifests=None):
     return problems
 
 
+def crate_manifests(files):
+    """The crate map's manifests: each crate in `crates/` and the launcher. Vendored code, test
+    fixtures, example mods and a crate's own dev tools are not crates of the map."""
+    return sorted(f for f in files if re.fullmatch(r"(crates/[^/]+|launcher)/Cargo\.toml", f))
+
+
 def manifests(files):
-    """The repository's own crates' manifests: not vendored code, not test fixtures."""
-    return {f: (ROOT / f).read_text(encoding="utf-8") for f in files
-            if (f == "Cargo.toml" or f.endswith("/Cargo.toml"))
-            and not f.startswith("third_party/") and "/tests/" not in f and "/fixtures/" not in f}
+    """The crate map's manifests (path -> text)."""
+    return {f: (ROOT / f).read_text(encoding="utf-8") for f in crate_manifests(files)}
 
 
 def git_files(*args):

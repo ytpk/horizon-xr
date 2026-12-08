@@ -1,6 +1,6 @@
 # Horizon Quest (Visor port)
 
-An unofficial fork of [Horizon](https://github.com/horizon-rust/horizon) (Minecraft: Java Edition 26.3 rewritten in Rust)
+An unofficial fork of [Horizon](https://gitlab.com/horizon-rust/horizon) (Minecraft: Java Edition 26.3 rewritten in Rust)
 with a port of the [Visor](https://github.com/VisorModStudio/Visor) VR mod. It runs standalone on **Meta Quest 3 / 3S**
 (Quest 2 / Pro untested), with a launcher room inside the headset. The upstream README is kept as
 [README.horizon.md](README.horizon.md).
@@ -162,7 +162,7 @@ cannot be cancelled; hand and body tracking are untested on a device; there is n
 
 ## Credits and licenses
 
-- [Horizon](https://github.com/horizon-rust/horizon) by Ludovic Marie and contributors, MIT.
+- [Horizon](https://gitlab.com/horizon-rust/horizon) by Ludovic Marie and contributors, MIT.
 - [Visor](https://github.com/VisorModStudio/Visor) by Phoenix-Ra and contributors, MPL-2.0 (ported with permission).
 - [Vivecraft](https://github.com/Vivecraft/VivecraftMod) by Vivecraft contributors, LGPL-3.0-or-later (ported with permission).
 - [OpenJDK](https://openjdk.org/) 25 (GPLv2 + Classpath Exception), built by [Termux](https://github.com/termux/termux-packages);

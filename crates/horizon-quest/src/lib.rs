@@ -110,8 +110,17 @@ fn android_main(app: AndroidApp) {
             .map_err(|e| format!("OpenXR: {e}"))
     }));
     // On this thread: winit's event loop polls the activity's looper, which
-    // android-activity allows only from `android_main`'s thread.
-    if std::panic::catch_unwind(|| horizon_client::entry::main_with(Default::default())).is_err() {
+    // android-activity allows only from `android_main`'s thread. The engine starts as
+    // `horizon-game`'s `main` starts it, through the mod host, with no native mods built in.
+    // `android_main`'s thread is not the process's main thread, so the guest stack check of
+    // `horizon_guest_stack::prepare_main` is left out: a wasm mod's guest code refuses to run
+    // on too small a stack by itself (`check_current`).
+    if std::panic::catch_unwind(|| {
+        let startup = horizon_client::entry::prepare();
+        horizon_mod_host::main_with(Vec::new(), &[], &[], startup);
+    })
+    .is_err()
+    {
         logcat::write(logcat::ERROR, "Horizon: the game panicked");
     }
     // The activity outlives `android_main` otherwise, showing nothing.

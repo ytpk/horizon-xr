@@ -14,6 +14,8 @@ crate-type = ["cdylib"]
 # Only Android builds anything: elsewhere the library is empty.
 [target.'cfg(target_os = "android")'.dependencies]
 horizon-client = { path = "../horizon-client", default-features = false }
+# The engine's start (`main_with`): mod loading above the engine, as `horizon-game` starts it.
+horizon-mod-host = { path = "../horizon-mod-host", default-features = false }
 horizon-xr = { path = "../horizon-xr" }
 # Unpacking the bundled runtime, downloading from Mojang and preparing, on the headset.
 horizon-quest-launcher = { path = "../horizon-quest-launcher" }

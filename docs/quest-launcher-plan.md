@@ -331,7 +331,7 @@ Modules (proposed):
 - `crates/horizon-quest-launcher` (new, pure logic, builds and tests on desktop): the state
   machine, worker threads, `state.json`, a `View` struct the TV draws. It owns no GPU code.
 - `crates/horizon-client-render/src/gfx/room_scene.rs` + `room_scene.wgsl` (new): the room.
-- `crates/horizon-client/src/game/quest_room.rs` (new): `App::Room`, pointer on the TV, hand-off
+- `crates/horizon-client/src/game/vr/quest_room.rs` (new): `App::Room`, pointer on the TV, hand-off
   to `Loading`, wiring of the TV texture to the overlay.
 - `crates/horizon-quest`: choose room or game at start, JRE and exporter unpacking, internal
   data paths.
@@ -360,7 +360,7 @@ Existing pieces:
 - `menu_scene.rs`/`.wgsl`: sky, floor, clouds in one pass; the panel is the title UI.
 - `headset::set_overlay_at` slots (`OVERLAY_HAND`, `OVERLAY_CHAT`, `OVERLAY_HANDLES`,
   `OVERLAY_KEYBOARD`); `horizon-xr/src/panel.rs` draws quads; the pointer logic of the title
-  panel; `game/visor_keyboard.rs` (329 lines) for text entry.
+  panel; `game/vr/visor_keyboard.rs` (329 lines) for text entry.
 - `HudAtlas::boot()` and `ui_theme.rs`/`no_resources.rs`: a UI drawn with **only bundled
   fonts** (Geist, Pixelify Sans, Bricolage, all OFL, in `crates/horizon-theme/fonts`, 1.5 MB)
   and no Mojang file. This is how the TV can draw text before any download.
@@ -507,7 +507,7 @@ texture array is bound), `HORIZON_MENU_LOOK` for fixed views.
 **Phase 6. Integration.** `App::Room` in `game.rs`, hand-off to `Loading`, `horizon-quest`
 choosing room or game, pointer on the TV, string keys, settings ("skip room", "download
 sounds", language). About 600 lines across `game.rs` (kept to one small hook, as the file is
-huge), `game/quest_room.rs`, `horizon-quest/src/lib.rs`. Testable alone: the simulator end
+huge), `game/vr/quest_room.rs`, `horizon-quest/src/lib.rs`. Testable alone: the simulator end
 to end against fixture resources and the mock servers; the fresh-profile path (nothing on
 disk) down to the Download step against the mock.
 
@@ -784,7 +784,7 @@ has a text field.
 **Phase 6, integration.** `game.rs`: `App::Room` before `App::Loading`; `run_with` takes the room
 when a headset is installed and a host exists (`horizon_client::room`, given by `horizon-quest`),
 before the missing-resources exit; `before_loading`, `build_loading` and `run_app` are the old
-`run_loading` split so both entries share them. `game/quest_room.rs`: the room app. **Play hands the
+`run_loading` split so both entries share them. `game/vr/quest_room.rs`: the room app. **Play hands the
 same window, renderer, device and OpenXR session to `Loading` in the same process** (no restart; the
 account's session goes in memory, no session file); `Loading` keeps the room on screen with the loading
 screen on the TV until the game takes the headset (`Loading::room_frame`). `horizon-quest/src/room.rs`:

@@ -2,6 +2,7 @@
 #[test]
 #[ignore = "requires Vulkan MULTIVIEW; runs on Mesa lavapipe"]
 fn lightmap_selection_matches_known_texels_in_both_eyes() {
+    let _gpu = crate::gfx::test_gpu::lock();
     let instance = super::super::test_gpu::instance();
     let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();
     let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
@@ -80,7 +81,7 @@ fn lightmap_selection_matches_known_texels_in_both_eyes() {
     for nearest in [false, true] {
         for stereo in [false, true] {
             let mut source = super::lightmap_shader(
-                include_str!("../hdr_light.wgsl").to_owned() + include_str!("../terrain.wgsl"),
+                super::super::wgsl_prefix::HDR_LIGHT.to_owned() + include_str!("../terrain.wgsl"),
                 nearest,
             );
             source.push_str("\n@fragment fn fs_lightmap_test() -> @location(0) vec4<f32> { return sample_lightmap(2.25, 1.25); }\n");

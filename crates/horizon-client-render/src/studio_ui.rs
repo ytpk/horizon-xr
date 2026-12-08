@@ -149,9 +149,18 @@ impl StudioUi {
     pub fn read_metadata(path: &Path) -> Option<RecordingMetadata> {
         let file = File::open(path).ok()?;
         let mut archive = zip::ZipArchive::new(file).ok()?;
-        let mut meta_file = archive.by_name("metaData.json").ok()?;
+        let meta_file = archive.by_name("metaData.json").ok()?;
+        // A real metadata file is a few hundred bytes: read one byte past the cap and treat an
+        // entry over it as unreadable instead of loading it whole.
+        const MAX_METADATA_BYTES: u64 = 1024 * 1024;
         let mut meta_bytes = Vec::new();
-        meta_file.read_to_end(&mut meta_bytes).ok()?;
+        meta_file
+            .take(MAX_METADATA_BYTES + 1)
+            .read_to_end(&mut meta_bytes)
+            .ok()?;
+        if meta_bytes.len() as u64 > MAX_METADATA_BYTES {
+            return None;
+        }
         serde_json::from_slice(&meta_bytes).ok()
     }
 
@@ -227,23 +236,14 @@ impl StudioUi {
     }
 
     /// Draw the Studio Browser screen.
-    #[expect(clippy::disallowed_methods, reason = "paints only; this fn registers each button's rect for controllers and narration (widgets::record / target)")]
-    pub fn draw(
-        &mut self,
+    pub(crate) fn draw_background(
+        &self,
         batch: &mut HudBatch,
         atlas: &HudAtlas,
-        cursor: (f32, f32),
         in_world: bool,
-    ) {
+    ) -> [f32; 4] {
         let (w, h) = (batch.width, batch.height);
         ui::menu_background(batch, atlas, 0.0, 0.0, w, h, in_world);
-
-        // Header Title: centered at top
-        style::title(batch, atlas, &Text::tr("horizon.pages.studio", &[]));
-
-        // Subtitle strip: centered info text
-        let subtitle = Text::tr("horizon.studio.saved_recordings", &[]);
-        ui::centered_text(batch, atlas, &subtitle, 0.0, 26.0, w, style::GREY);
 
         // Main content area layout
         let panel_w = (w - 40.0).clamp(280.0, 440.0);
@@ -253,6 +253,26 @@ impl StudioUi {
 
         // Glass panel backdrop for recordings list
         style::panel(batch, atlas, [panel_x, panel_y, panel_w, panel_h]);
+        [panel_x, panel_y, panel_w, panel_h]
+    }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "paints only; this fn registers each button's rect for controllers and narration (widgets::record / target)"
+    )]
+    pub(crate) fn draw_contents(
+        &mut self,
+        batch: &mut HudBatch,
+        atlas: &HudAtlas,
+        cursor: (f32, f32),
+        [panel_x, panel_y, panel_w, panel_h]: [f32; 4],
+    ) {
+        let (w, h) = (batch.width, batch.height);
+        // Header Title: centered at top
+        style::title(batch, atlas, &Text::tr("horizon.pages.studio", &[]));
+
+        // Subtitle strip: centered info text
+        let subtitle = Text::tr("horizon.studio.saved_recordings", &[]);
+        ui::centered_text(batch, atlas, &subtitle, 0.0, 26.0, w, style::GREY);
 
         if self.recordings.is_empty() {
             // Empty state
@@ -388,13 +408,9 @@ impl StudioUi {
         // Button 3: Open the selected recording for playback.
         let e_btn = [panel_x + panel_w - 180.0, btn_y, 110.0, btn_h];
         let e_hover = ui::hovered(cursor, e_btn[0], e_btn[1], e_btn[2], e_btn[3]);
-        style::button(
-            batch,
-            atlas,
-            e_btn,
-            &Text::tr("horizon.studio.open_replay", &[]),
-            (e_hover, true, false),
-        );
+        let label = Text::tr("horizon.studio.open_replay", &[]);
+        crate::widgets::record(&label.plain(), e_btn, true);
+        style::button(batch, atlas, e_btn, &label, (e_hover, true, false));
 
         // Button 3: Done / Back (Right)
         let d_btn = [panel_x + panel_w - 64.0, btn_y, 64.0, btn_h];

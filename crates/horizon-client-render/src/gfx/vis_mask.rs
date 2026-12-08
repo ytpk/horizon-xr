@@ -457,6 +457,7 @@ mod tests {
     #[test]
     #[ignore = "requires a Vulkan adapter with MULTIVIEW; also runs on Mesa lavapipe"]
     fn each_layer_of_a_stereo_pass_is_hidden_by_its_own_eyes_mask() {
+        let _gpu = crate::gfx::test_gpu::lock();
         const SIZE: u32 = 16;
         let instance = super::super::test_gpu::instance();
         let adapter = pollster::block_on(instance.request_adapter(&Default::default())).unwrap();

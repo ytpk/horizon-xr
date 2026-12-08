@@ -9,7 +9,6 @@ description = "A port of Vivecraft's network protocol, VR settings, VR math and 
 
 [dependencies]
 glam = "0.30"
-log = "0.4"
 
 [lints]
 workspace = true

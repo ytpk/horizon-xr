@@ -77,6 +77,7 @@ mod tests {
     #[test]
     #[ignore = "requires Vulkan MULTIVIEW; runs on Mesa lavapipe"]
     fn split_and_interleaved_streams_render_identical_pixels_for_both_eyes() {
+        let _gpu = crate::gfx::test_gpu::lock();
         use super::super::{arena::Arena, test_gpu, upload::Uploads};
         use wgpu::util::DeviceExt;
         let instance = test_gpu::instance();

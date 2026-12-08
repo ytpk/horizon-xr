@@ -1,0 +1,12 @@
+[package]
+name = "horizon-internals"
+version = "0.1.0"
+description = "A native mod's declared game internals; the native mixin build replaces it with a facade of what the mod declares"
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "internals"
+
+[lints]
+workspace = true

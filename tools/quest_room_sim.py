@@ -10,8 +10,8 @@ game's real block textures, and the hand-off from the room to the game in the sa
   python3 tools/quest_room_sim.py [--bin target/fast/horizon-client] [--keep DIR]
 
 The game runs in fresh scratch folders (CLAUDE.md: never real player data). Needs a GPU (Vulkan).
-The real-texture and hand-off checks need the prepared game files in .local/horizon-client/26.3
-and are skipped without them.
+The real-texture and hand-off checks need the prepared game files (lab.RESOURCES, in .local) and are
+skipped without them.
 """
 import argparse
 import os
@@ -28,7 +28,7 @@ except ImportError:
     import lab
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-RESOURCES = os.path.join(ROOT, ".local/horizon-client/26.3")
+RESOURCES = str(lab.RESOURCES)
 
 BG = (0x0D, 0x0E, 0x13)
 ACCENT = (0x9A, 0x86, 0xFF)

@@ -1,0 +1,1 @@
+horizon-client game::shield::vr_offhand_tests::two_handed_play_makes_the_off_hand_a_hotbar_slot_for_every_reader lib daily resources

@@ -1,12 +1,7 @@
 //! A download from a mock of Mojang's servers serving small fake files (never Mojang's).
 use super::*;
 use crate::sources::{resolve, sha1_hex, Resolved};
-use horizon_fetch::mojang::OBJECTS;
-use horizon_fetch::CANCELLED;
 use std::collections::HashMap;
-use std::sync::atomic::AtomicBool;
-use std::sync::atomic::Ordering::Relaxed;
-use std::sync::Mutex;
 
 const CLIENT: &[u8] = b"fake client jar";
 const COMMON: &[u8] = b"a library every system uses";
@@ -166,6 +161,8 @@ fn an_owner_gets_the_official_layout_with_this_systems_libraries() {
         &pins,
         &[],
         &scratch("unused"),
+        // Its libraries are checked by this system's rules: the download above is Linux's.
+        cfg!(target_os = "linux").then_some(dir.join("imported").as_path()),
         &|url| server.fetch(url),
         &|_| {},
     );
@@ -437,10 +434,12 @@ fn a_cancelled_download_goes_on_where_it_stopped() {
     };
     let error = download(&pins, &dir, "linux", 1, &fetch, &cancel, &|_| {}).unwrap_err();
     assert_eq!(error, CANCELLED);
-    // Cancelled while the jar came in: whatever of it arrived is a partial file, never whole.
-    assert!(!dir.join("versions/26.3/26.3.jar").exists());
+    assert_eq!(
+        fs::read(dir.join("versions/26.3/26.3.jar")).unwrap(),
+        CLIENT
+    );
     assert!(!dir.join("libraries").exists());
-    // Again: the version file is kept, the jar goes on from its partial file.
+    // Again: the version file and the jar are kept, only the rest is fetched.
     cancel.store(false, Relaxed);
     server.asked();
     download(
@@ -455,10 +454,12 @@ fn a_cancelled_download_goes_on_where_it_stopped() {
     .unwrap();
     let asked = server.asked();
     assert!(
-        !asked.iter().any(|u| u.ends_with("26.3.json")),
+        !asked
+            .iter()
+            .any(|u| u.ends_with("client.jar") || u.ends_with("26.3.json")),
         "{asked:#?}"
     );
-    assert_eq!(asked.len(), 7, "{asked:#?}");
+    assert_eq!(asked.len(), 6, "{asked:#?}");
     fs::remove_dir_all(&dir).unwrap();
 }
 

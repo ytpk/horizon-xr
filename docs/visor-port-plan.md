@@ -139,7 +139,7 @@ README, `gradle.properties` и `LICENSE.md` в `<workspace>/VivecraftMod-26.3-1.
 | из них трекеры (`trackers/*`: climb 917, swing 587, teleport 578, hands 530, scope 371, vehicle 286, body 256, moves 226, mod 42) | | 3 793 |
 | из них игрок/модель/данные (`player.rs` 861, `player_model.rs` 820, `vr_data.rs` 495, `math.rs` 243, `client.rs` 535) | | 2 954 |
 | из них клавиатура, GUI, страницы, радиальное меню и прочее (`keyboard.rs` 715, `gui.rs` 485, `pages.rs` 400, `crosshair.rs` 167, `radial.rs` 156, `overrides.rs` 155, `modes.rs` 155, `lib.rs` 64) | | 2 297 |
-| `horizon-client/src/game/vr*.rs`, `vivecraft_*.rs`, `headset*.rs` | vr.rs 1 538, headset.rs 770, headset_hands.rs 468, vivecraft_server.rs 414, vr_keyboard.rs 286, vivecraft_net.rs 276, headset_radial.rs 275, headset_trackers.rs 205, headset_bow.rs 173 | **4 405** |
+| `horizon-client/src/game/vr/vr*.rs`, `vivecraft_*.rs`, `headset*.rs` | vr.rs 1 538, headset.rs 770, headset_hands.rs 468, vivecraft_server.rs 414, vr_keyboard.rs 286, vivecraft_net.rs 276, headset_radial.rs 275, headset_trackers.rs 205, headset_bow.rs 173 | **4 405** |
 | `horizon-xr` (LGPL) | lib.rs 1 611, actions.rs 266, panel.rs 126 | **2 003** |
 | `horizon-quest` (MIT) | lib.rs 207, logcat.rs 63 | 270 |
 | `horizon-client-input/src/headset.rs` (MIT) | | 521 |
@@ -181,7 +181,7 @@ README, `gradle.properties` и `LICENSE.md` в `<workspace>/VivecraftMod-26.3-1.
 |---|---|---|
 | `api/common/network` + `core/client/network` + `core/server/network` (около 4 300) | `crates/horizon-visor/src/network/*` (канал, `VisorCorePayloadID`, 28 пакетов, буферы поз), общий трейт с `horizon-vivecraft` | **new** (reuse: `wire.rs` буферы, схема версий/хэндшейка по образцу `network/mod.rs`, около 500 строк адаптировать) |
 | `api/server` + `VRServerSettings` + `ServerConfig` (около 600) | `horizon-visor/src/server_settings.rs`: разбор текстового `SERVER_SETTINGS`, значения по умолчанию "vanilla/dedicated" | **new**; `settings.rs` Vivecraft-порта как образец |
-| `core/server/player` + `mixin/common` (серверная логика: поза, лазанье, ползание, телепорт, удары, щит, PvP, взрывы криперов) (около 3 500 серверной части) | `horizon-server` / LAN: `game/visor_server.rs` | **adapt** (идеи `vivecraft_server.rs`/`server.rs`: аим, щит, лук), в основном **rewrite** под Visor-настройки (`two_handed`, `better_swinging`) |
+| `core/server/player` + `mixin/common` (серверная логика: поза, лазанье, ползание, телепорт, удары, щит, PvP, взрывы криперов) (около 3 500 серверной части) | `horizon-server` / LAN: `game/vr/visor_server.rs` | **adapt** (идеи `vivecraft_server.rs`/`server.rs`: аим, щит, лук), в основном **rewrite** под Visor-настройки (`two_handed`, `better_swinging`) |
 | `core/client/player` + `player/pose` + `body` + `height` + `api/client/player` (около 7 500) | `horizon-visor/src/player/*` (поза TICK/RENDER, VRBodyType, рост, remote игроки) | **adapt**: `vr_data.rs`, `player.rs`, `math.rs`, `player_model.rs` перенимаем; FBT/суставы **new** |
 | `core/client/render/player` (VRPlayerRendererFull/HandsOnly, 1 600) | `mobs/anim.rs` + модель в `player_model.rs` | **adapt/rewrite** (меш и скиннинг в Horizon свои) |
 | `core/client/tasks` (3 242) и `input/actions` (1 461) | `horizon-visor/src/tasks/*`, `headset_trackers.rs`, `horizon-client-input/headset.rs` | **adapt**: `trackers/{swing,teleport,climb,body,moves}` перенимаются по сути; `TaskRoomConsume`, `TaskHotBar`, покачивание Visor **rewrite** |
@@ -189,7 +189,7 @@ README, `gradle.properties` и `LICENSE.md` в `<workspace>/VivecraftMod-26.3-1.
 | `core/client/provider/openxr` + AtumVR (1 515 + внешний код) | `horizon-xr` | **reuse as-is** (Horizon уже на OpenXR под Quest); добавить hand tracking (XR_EXT_hand_tracking) и body tracking (XR_FB_body_tracking): **new** |
 | `core/client/settings` + `api/client/settings` + пресеты (около 3 000) | `horizon-client-render/src/vr_options.rs`, `options_ui.rs`, таблицы в `horizon-vivecraft` | **adapt**: общий формат конфига `vr-settings.json`; пресеты **new** (малый объём) |
 | `core/client/gui` (17 000) + `api/client/gui` (15 000): оверлеи, экраны, виджеты | UI Horizon (`options_ui.rs`, `horizon-xr/panel.rs`) | **drop** виджетную систему и экраны (замена: UI Horizon); **new**: настраиваемые оверлеи HUD и клавиатура (около 3 000 Rust) |
-| `core/client/gui/overlays/builtin/keyboard` (7 файлов) | `game/vr_keyboard.rs`, `horizon-vivecraft/keyboard.rs` | **reuse** клавиатуру Vivecraft-порта, раскладки Visor только по желанию |
+| `core/client/gui/overlays/builtin/keyboard` (7 файлов) | `game/vr/vr_keyboard.rs`, `horizon-vivecraft/keyboard.rs` | **reuse** клавиатуру Vivecraft-порта, раскладки Visor только по желанию |
 | `core/client/render` (VRRendererBase, таргеты, камеры, 12 200) | `horizon-client-render`, `horizon-xr` | **drop** (замена: нативный wgpu-рендер); **new** только фаза скрытой области/масштаба рендера, если ещё нет |
 | `core/client/render/decoration` (6 538) + `shaders` (426) + `vr_*.fsh` | рендер рук/предметов `headset_hands.rs`, эффекты (виньетка в блоке, тыква, портал, телепорт-точка) | **adapt** рук, **new** эффектов в wgsl (около 1 500) |
 | `mixin/*` (8 883), `mcversion/1.20.1` (7 278) | - | **drop** (нет Minecraft Java; поведение учтено в соответствующих модулях) |

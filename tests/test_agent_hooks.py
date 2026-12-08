@@ -32,6 +32,22 @@ class AgentHookTest(unittest.TestCase):
                         "python3 tools/sleep_stats.py"):
             self.assertFalse(self.blocked(command), command)
 
+    def test_quotes_and_heredocs_are_not_commands(self):
+        # A grep alternation's `\|` once split the line into a "command" named horizon-game.
+        for command in ("grep -n 'horizon-quest\\|horizon-game' tools/layers.json",
+                        "echo 'done; horizon-client --world W'",
+                        'git commit -m "Stop polling: no sleep 5 loops"',
+                        "python - <<'EOF'\nhorizon-client --world W\nsleep 5\nEOF\necho ok"):
+            self.assertFalse(self.blocked(command), command)
+
+    def test_every_command_of_a_line_is_read(self):
+        for command in ("cd x && target/fast/horizon-client --world W",
+                        "cd x\ntarget/fast/horizon-client --world W",
+                        "cat <<EOF > notes\ntext\nEOF\nCARGO_TARGET_DIR=t cargo run -p horizon-game",
+                        '& "C:\\games\\horizon-client.exe" --world W',
+                        "if true; then sleep 3; fi"):
+            self.assertTrue(self.blocked(command), command)
+
 
 class IsolatedRunTest(unittest.TestCase):
     def test_every_home_is_inside_the_scratch_folder(self):

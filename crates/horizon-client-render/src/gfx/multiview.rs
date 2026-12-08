@@ -99,27 +99,17 @@ pub fn experiment() -> Experiment {
     })
 }
 
-/// `HORIZON_QUEST_SKY_DEBUG=a,b`: what the stereo world pass leaves out of the sky, for finding
-/// which draw a fault is in. `magenta` clears the pass to magenta: a sky pixel that stays
-/// magenta was not covered by the sky's triangle.
+/// `HORIZON_QUEST_SKY_DEBUG=magenta`: the stereo world pass clears to magenta, so a sky pixel
+/// that stays magenta was not covered by the sky's triangle. (The sky's parts go through the
+/// shared sky code, before or after the solid terrain, with no switch of their own.)
 #[derive(Clone, Copy, Default)]
 pub struct SkyDebug {
-    pub no_base: bool,
-    pub no_sunrise: bool,
-    pub no_celestial: bool,
-    pub no_stars: bool,
-    pub no_dark: bool,
     pub magenta: bool,
 }
 impl SkyDebug {
     pub fn parse(text: &str) -> Self {
         let has = |name| text.split(',').any(|part| part.trim() == name);
         Self {
-            no_base: has("nobase"),
-            no_sunrise: has("nosunrise"),
-            no_celestial: has("nocelestial"),
-            no_stars: has("nostars"),
-            no_dark: has("nodark"),
             magenta: has("magenta"),
         }
     }
@@ -295,7 +285,7 @@ mod tests {
             super::super::terrain_shader(),
             super::super::entity_shader(),
             super::super::static_entity_shader(),
-            include_str!("../hdr_light.wgsl").to_owned() + include_str!("stars.wgsl"),
+            super::super::wgsl_prefix::HDR_LIGHT.to_owned() + include_str!("stars.wgsl"),
         ] {
             let source = shader(&source);
             let module = naga::front::wgsl::parse_str(&source)
@@ -316,10 +306,9 @@ mod tests {
     }
 
     #[test]
-    fn sky_debug_names_what_to_leave_out() {
-        let debug = SkyDebug::parse("nobase, magenta");
-        assert!(debug.no_base && debug.magenta);
-        assert!(!debug.no_stars && !debug.no_dark && !debug.no_sunrise && !debug.no_celestial);
+    fn sky_debug_reads_its_switch() {
+        assert!(SkyDebug::parse("nobase, magenta").magenta);
+        assert!(!SkyDebug::parse("nobase").magenta);
     }
 
     /// The sky through two different lenses, one of them off-centre and turned: each pixel is
@@ -327,6 +316,7 @@ mod tests {
     #[test]
     #[ignore = "requires a Vulkan adapter with MULTIVIEW; also runs on Mesa lavapipe"]
     fn stereo_sky_follows_each_eyes_lens() {
+        let _gpu = crate::gfx::test_gpu::lock();
         use wgpu::util::DeviceExt;
         const SIZE: usize = 32;
         let instance = super::super::test_gpu::instance();
@@ -499,11 +489,13 @@ mod tests {
     #[test]
     #[ignore = "requires a Vulkan adapter with MULTIVIEW; also runs on Mesa lavapipe"]
     fn stereo_pass_projects_and_copies_each_eye_independently() {
+        let _gpu = crate::gfx::test_gpu::lock();
         check_stereo_target(false);
     }
     #[test]
     #[ignore = "requires a Vulkan adapter with MULTIVIEW; also runs on Mesa lavapipe"]
     fn stereo_pass_draws_directly_into_an_external_color_array() {
+        let _gpu = crate::gfx::test_gpu::lock();
         check_stereo_target(true);
     }
     fn check_stereo_target(native: bool) {

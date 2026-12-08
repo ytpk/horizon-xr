@@ -183,7 +183,8 @@ mod tests {
 
     #[test]
     fn nearest_and_filtered_lightmaps_validate_in_mono_and_stereo() {
-        let source = include_str!("../hdr_light.wgsl").to_owned() + include_str!("../terrain.wgsl");
+        let source =
+            super::super::wgsl_prefix::HDR_LIGHT.to_owned() + include_str!("../terrain.wgsl");
         for nearest in [false, true] {
             let source = lightmap_shader(source.clone(), nearest);
             for source in [source.clone(), super::super::multiview::shader(&source)] {

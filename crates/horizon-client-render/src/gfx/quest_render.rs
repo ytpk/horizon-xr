@@ -3,38 +3,6 @@
 use super::*;
 
 impl Renderer {
-    /// The share of real frames frame generation shows a made frame before (1 while it
-    /// keeps up), `None` while it isn't running.
-    /// The posed models' store size (`SkinFrame::base`), with entity skinning.
-    pub fn skinned_models(&self) -> Option<u32> {
-        self.entity_skin
-            .as_ref()
-            .map(entity_skin::EntitySkin::stored)
-    }
-
-    /// Whether the game may pose ordinary entity models on the GPU (`Frame::skin`).
-    /// Standard packs need every bridge stage; native packs, frame generation and
-    /// native observers of the CPU entity stream retain their existing fallback.
-    pub fn skins_entities(&self) -> bool {
-        self.entity_skin.is_some()
-            && !self.frame_gen.on
-            && !self.spacewarp_requested
-            && self.pack_post.as_ref().is_none_or(|(_, post)| {
-                post.as_ref().is_some_and(|post| post.skins_entities())
-                    && !native_render::render_needs().entity_spans
-            })
-            && self.native.is_none()
-    }
-
-    /// Whether the layers tagged `OIT_ENTITY` (the eyes render type's, horse
-    /// markings, a slime's outer cube) may be posed on the GPU too
-    /// (`mobs::skin::SkinModels::tagged`): only with improved transparency off,
-    /// where they are ordinary entity quads. On, `EntityBatch` sorts them into
-    /// its stages by the CPU vertices' `OIT_ENTITY` tag.
-    pub fn skins_tagged(&self) -> bool {
-        self.skins_entities() && !self.improved_transparency && self.pack_post.is_none()
-    }
-
     /// The launcher's room's pointer: triangles (corner, 0xRRGGBB) in the room's space, drawn over
     /// everything: the ray of the hand that points and the controllers.
     pub fn set_room_pointer(&mut self, triangles: &[([f32; 3], u32)]) {
@@ -81,11 +49,13 @@ impl Renderer {
             &mut self.solid_cutout.plain,
             &mut self.fluid_pipeline,
             &mut self.translucent,
-            &mut self.translucent_mark,
             &mut self.sky,
             &mut self.sky_base,
+            &mut self.sky_base_after_solid,
             &mut self.sunrise_pipeline,
+            &mut self.sunrise_after_solid,
             &mut self.dark_disc,
+            &mut self.dark_disc_after_solid,
             &mut self.depth_reset,
             &mut self.lines,
             &mut self.lines_secondary,
@@ -105,8 +75,10 @@ impl Renderer {
             &mut self.lightning_pipeline,
             &mut self.see_through_pipeline,
             &mut self.text_polygon_offset_pipeline,
-            &mut self.celestial_pipeline,
+            &mut self.celestial.added,
+            &mut self.celestial_after_solid.added,
             &mut self.stars.pipeline,
+            &mut self.stars.pipeline_after_solid,
             &mut self.weather.pipeline,
         ];
         if let Some(lean) = &mut self.lean_cutout {
@@ -124,7 +96,6 @@ impl Renderer {
                 &mut flat.solid_cutout.plain,
                 &mut flat.solid_mirror,
                 &mut flat.translucent,
-                &mut flat.translucent_mark,
             ]);
         }
         let variants = self.reuse.alternates(slots.iter().map(|p| &**p));
@@ -189,7 +160,7 @@ impl Renderer {
         if !frame.world_primitives.is_empty() {
             return Some("world primitives this frame");
         }
-        if self.native.is_some() {
+        if self.external.is_some() {
             return Some("a native shader pack");
         }
         if self.pack_post.is_some() {
@@ -309,7 +280,7 @@ impl Renderer {
                 if let Some(image) = &keyboard {
                     match frame.overlays[horizon_client_input::headset::OVERLAY_KEYBOARD] {
                         Some(batch) => self.draw_headset_hud(batch, Some(image)),
-                        None => self.draw_headset_hud(&HudBatch::new([1, 1]), Some(image)),
+                        None => self.draw_headset_hud(&HudBatch::scratch([1, 1]), Some(image)),
                     }
                 }
                 // Behind the panel, the title's panorama around the eyes (a
@@ -587,7 +558,7 @@ impl Renderer {
                                 self.encode_headset_hud(batch, Some(&image), &mut panels)
                             }
                             None => self.encode_headset_hud(
-                                &HudBatch::new([1, 1]),
+                                &HudBatch::scratch([1, 1]),
                                 Some(&image),
                                 &mut panels,
                             ),
@@ -687,7 +658,9 @@ impl Renderer {
             Some((at, depth)) if at == size => depth,
             _ => Self::depth(&self.device, &self.config),
         };
-        self.headset_depth = Some((old, std::mem::replace(&mut self.depth, depth)));
+        if let Some(old_depth) = self.depth.replace(depth) {
+            self.headset_depth = Some((old, old_depth));
+        }
     }
 
     /// The HUD of a world frame on a headset, or the screen open over it, onto
@@ -733,7 +706,7 @@ impl Renderer {
                 encoder,
                 &view,
                 None,
-                &self.depth,
+                self.depth.as_ref().expect(super::WINDOW_DEPTH),
                 hud,
                 size,
                 0..hud.vertices.len() as u32,
@@ -800,4 +773,11 @@ impl Renderer {
         self.uploads.finish(&encoder);
         self.queue.submit([encoder.finish()]);
     }
+}
+
+/// `HORIZON_XR_LAYOUT=barrier`: leave the headset's images in the runtime's layout with a
+/// barrier instead of a load-and-store pass (off: the pass, which is known to work).
+fn layout_by_barrier() -> bool {
+    static BARRIER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *BARRIER.get_or_init(|| std::env::var("HORIZON_XR_LAYOUT").as_deref() == Ok("barrier"))
 }
