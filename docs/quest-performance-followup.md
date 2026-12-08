@@ -14,8 +14,9 @@ Open **Settings → Graphics** before starting the game:
 - Refresh: select only rates advertised by the runtime. The saved default is
   still 90 Hz; choose 120 Hz explicitly if the runtime offers it. The page also
   reports the current display rate, which can differ from the requested rate.
-- Multiview: experimental, off by default. Pipeline variants are built when the
-  game renderer is constructed after Play. Compare it separately from other knobs.
+- Multiview: on by default since it was measured on a Quest 3, with the native stereo
+  swapchain ([measurements](quest-foveated-multiview.md#measured-on-a-quest-3)). Pipeline
+  variants are built when the game renderer is constructed after Play.
 - VR performance: optional GPU-aware adaptive resolution, Meta Quest Super
   Resolution, and fixed foveation. All are off by default.
 
@@ -35,12 +36,12 @@ ordinary water/glass, static and dynamic entities, hands, clouds, sky, sunrise,
 stars, weather and the End sky use this path. Visibility and geometry preparation
 run once for the stereo world render, using the existing union cull frustum.
 
-The current OpenXR interface retains separate per-eye swapchains. Each internal
-layer is copied to its runtime image in the same command buffer as the world.
-This is real multiview, but it adds color-copy bandwidth and intermediate target
-memory. Direct rendering into a native two-layer OpenXR swapchain, without the copies,
-is the experimental `horizonNativeStereo` option, off by default until it is measured on
-a Quest ([native stereo](quest-foveated-multiview.md#native-stereo-without-foveation)).
+By default the pass draws straight into a native two-layer OpenXR swapchain
+(`horizonNativeStereo`, [native stereo](quest-foveated-multiview.md#native-stereo-without-foveation)).
+When the runtime refuses that swapchain, or with the option off, it draws into an internal
+two-layer target and copies each layer to its eye's swapchain image in the same command
+buffer as the world: still real multiview, but with color-copy bandwidth and intermediate
+target memory on top (about 0.5 ms a frame on a Quest 3).
 
 Compatibility fallback preserves the selected picture. Shader packs, native
 render hooks, HDR, improved transparency/OIT, world post scaling/FXAA, post

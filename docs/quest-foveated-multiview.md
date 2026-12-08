@@ -53,16 +53,15 @@ support; refusal logs explain why the native path was rejected.
 
 ## Native stereo without foveation
 
-`horizonNativeStereo` (Experimental Native Stereo, on the VR Rendering pages) is a saved VR
-boolean, off by default. With Multiview on and no active foveation, the renderer asks OpenXR
+`horizonNativeStereo` (Native Stereo, on the VR Rendering pages) is a saved VR boolean, on by
+default, as is Multiview. With Multiview on and no active foveation, the renderer asks OpenXR
 for the same two-layer swapchain, without the foveation chain or density maps, and the
 multiview world pass draws straight into the image it acquires.
 
 Ordinary multiview draws into an intermediate two-layer target, then copies each layer to its
 eye's image every frame: a full-resolution read and write of both eyes' colour on top of the
 world pass, and the intermediate target's memory. This option removes both. It does not change
-the picture or the work of the world pass itself, and its frame-rate effect is not measured:
-compare it with ordinary multiview on a Quest at the same eye size and refresh rate.
+the picture or the work of the world pass itself.
 
 - A refused swapchain (creation or acquisition) marks the array refused for the session
   (`DisplayInfo::stereo_array_refused`), and the renderer stops asking for it.
@@ -74,9 +73,28 @@ compare it with ordinary multiview on a Quest at the same eye size and refresh r
 - The per-eye swapchains are kept for the fallback, so memory use grows.
 - The log says `Quest world rendering: single-pass multiview (native array)`.
 
-Device checks: both eyes' images and projection, the HUD and overlay panels, SpaceWarp,
-dynamic resolution, resolution changes and sleep/resume with the option on, then world GPU
-time and FPS against ordinary multiview.
+### Measured on a Quest 3
+
+2026-12-08, Quest 3 (Horizon OS, Android 14), 120 Hz requested and reached, eyes 1680x1760
+(the runtime's recommendation, scale 1), CPU/GPU at the game's `sustained_high` (level 4/4),
+a savanna world from a fixed head pose, no foveation, no Quest Games Optimizer overrides.
+Each run: the world loaded, 20 to 40 s to settle, then 30 to 40 s of the runtime's VrApi lines
+(FPS, the app's GPU time) and the game's frame profile.
+
+| Render distance | Path | FPS (of 120) | App GPU ms | GPU clock |
+| ---: | --- | ---: | ---: | ---: |
+| 8 | separate eye passes | 120.0 | 5.83 | 640 MHz |
+| 8 | multiview (2-layer target + copies) | 120.2 | 5.30 | 545 MHz |
+| 8 | multiview, native array | 120.4 | 4.77 | 545 MHz |
+| 16 | separate eye passes | 75.9 | 10.00 | 640 MHz |
+| 16 | multiview (2-layer target + copies) | 97.8 | 7.78 | 640 MHz |
+| 16 | multiview, native array | 106.2 | 7.15 | 640 MHz |
+
+The render distance 8 rows were measured twice, in both orders, to within 0.01 ms. Both eyes'
+images were checked on the headset in the native array path. Multiview and the native array
+are on by default since then. Not checked on a device yet: sleep/resume (the proximity
+broadcast does not pause the app on this OS), menus and panels opened by the controllers,
+SpaceWarp and dynamic resolution with the native array.
 
 ## Validation limits
 

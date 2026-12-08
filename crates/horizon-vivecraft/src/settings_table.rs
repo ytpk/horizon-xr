@@ -1308,18 +1308,20 @@ pub const DEFS: &[Def] = &[
         default: "false",
         range: None,
     },
-    // Experimental: multiview straight into a two-layer OpenXR swapchain without foveation.
+    // Multiview straight into a two-layer OpenXR swapchain without foveation: on, as measured
+    // on a Quest 3 (docs/quest-foveated-multiview.md); a refusal falls back to plain multiview.
     Def {
         key: "horizonNativeStereo",
         kind: Kind::Bool,
-        default: "false",
+        default: "true",
         range: None,
     },
-    // Experimental stereo world pass, with automatic compatibility fallback.
+    // The stereo world pass, with automatic compatibility fallback: on, as measured on a Quest 3
+    // (docs/quest-foveated-multiview.md).
     Def {
         key: "horizonMultiview",
         kind: Kind::Bool,
-        default: "false",
+        default: "true",
         range: None,
     },
     // Horizon only: the display refresh rate asked for (Hz), the nearest the headset offers.

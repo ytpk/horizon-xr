@@ -157,7 +157,7 @@ Low-level packaging options are documented in [packaging/quest/README.md](packag
 
 The port is described in [docs/visor-port.md](docs/visor-port.md). Most of it is ported but only tested in simulation
 or on mocks, not on a headset with a real account. Known gaps: the Microsoft sign-in is not tested end to end with a real
-account on a headset; the bow sits in the off hand; multiview and native performance controls are experimental; SpaceWarp is not implemented; the prepare step
+account on a headset; the bow sits in the off hand; multiview and the native stereo swapchain are on by default (measured on a Quest 3), the other native performance controls are experimental; SpaceWarp is not implemented; the prepare step
 cannot be cancelled; hand and body tracking are untested on a device; there is no auto-update.
 
 ## Credits and licenses
