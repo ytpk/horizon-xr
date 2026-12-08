@@ -293,6 +293,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Opt("hudDistance"),
             Opt("headHudScale"),
             Opt("hudOpacity"),
+            Opt("horizonKeyboardHints"),
         ],
         PageId::Hotbar => vec![
             Opt("visorHotbarCenterRadius"),
@@ -380,6 +381,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
                 Opt("menuCrosshairScale"),
                 Opt("useCrosshairOcclusion"),
                 Opt("crosshairScalesWithDistance"),
+                Opt("horizonKeyboardHints"),
                 Opt("chatNotifications"),
             ];
             let notif = s.enum_name("chatNotifications");

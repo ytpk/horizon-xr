@@ -1662,6 +1662,14 @@ pub const DEFS: &[Def] = &[
         default: "OFF",
         range: None,
     },
+    // Horizon only: the vanilla tutorial's toasts and the boarding message, which name keyboard
+    // keys (move with W, A, S and D; press Left Shift to dismount): off, a headset has none.
+    Def {
+        key: "horizonKeyboardHints",
+        kind: Kind::Bool,
+        default: "false",
+        range: None,
+    },
     // Horizon only: the stereo world pass leaves out the sections its last occlusion tests did
     // not see (`cull::Cull::recall`): on, as measured on a Quest 3 (docs/quest-occlusion.md);
     // read when the renderer is made, `HORIZON_QUEST_OCCLUSION=0` or `1` wins.

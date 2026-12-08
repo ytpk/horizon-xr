@@ -411,8 +411,12 @@ impl Game<'_> {
                     key,
                     &[keybinds::display_name(self.settings.keys.get("key.sneak"))],
                 );
-                self.say_system_now(&message);
-                self.titles.set_overlay(message, false);
+                // In a headset it names a keyboard key the player has not got
+                // (`horizonKeyboardHints`).
+                if !self.keyboard_hints_hidden() {
+                    self.say_system_now(&message);
+                    self.titles.set_overlay(message, false);
+                }
                 if let Some(i) = self.carts.iter().position(|c| c.id == vehicle_id) {
                     self.carts.update(i, |c| c.passenger_yaw_delta = 0.0);
                 }

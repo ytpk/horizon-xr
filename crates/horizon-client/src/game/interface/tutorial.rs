@@ -481,11 +481,23 @@ impl super::Game<'_> {
         })
     }
 
+    /// In a headset, whether the hints that name keyboard keys stay hidden (the VR setting
+    /// `horizonKeyboardHints`, off): the tutorial's (its first step waits for a mouse that never
+    /// moves there, so it never ends) and the boarding message's.
+    pub(in crate::game) fn keyboard_hints_hidden(&self) -> bool {
+        horizon_client::headset::active()
+            && !horizon_client::headset::settings().bool("horizonKeyboardHints")
+    }
+
     pub(super) fn draw_tutorial_toasts(
         &mut self,
         batch: &mut horizon_client::hud::HudBatch,
         hidden: bool,
     ) {
+        if self.keyboard_hints_hidden() {
+            self.tutorial_toasts.clear();
+            return;
+        }
         let wanted = self.tutorial.hint();
         if wanted.map(|(hint, _)| hint) != self.tutorial.cancelled_hint {
             self.tutorial.cancelled_hint = None;

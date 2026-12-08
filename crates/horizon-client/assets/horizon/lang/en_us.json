@@ -2081,6 +2081,8 @@
   "horizon.vr.visibility_mask": "Visibility Mask",
   "horizon.vr.occlusion_culling": "Occlusion Culling (restart)",
   "horizon.vr.occlusion_culling.tooltip": "Quest: the world pass leaves out the chunk sections hidden behind others, from the GPU's own tests a few frames back; each test box grows with how fast the head turns, so a section that comes into sight is drawn in time. Up to 4 ms a frame less on a Quest 3 where the view is blocked. Turn it off if terrain edges flicker when you turn your head. Applies after a restart.",
+  "horizon.vr.keyboard_hints": "Keyboard Hints",
+  "horizon.vr.keyboard_hints.tooltip": "The vanilla tutorial's hints and the boarding message name keyboard keys (move with W, A, S and D, press Left Shift to dismount). A headset has none, so they are hidden unless this is on.",
   "horizon.vr.foveation": "Foveation (restart)",
   "vivecraft.options.horizonfoveation.off": "Off",
   "vivecraft.options.horizonfoveation.low": "Low",

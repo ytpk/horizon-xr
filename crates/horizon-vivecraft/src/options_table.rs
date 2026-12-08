@@ -2094,6 +2094,15 @@ pub const OPTS: &[OptInfo] = &[
         lang: "horizon.vr.occlusion_culling",
     },
     OptInfo {
+        key: "horizonKeyboardHints",
+        name: "HORIZON_KEYBOARD_HINTS",
+        decimals: 0,
+        on: "options.on",
+        off: "options.off",
+        class: "",
+        lang: "horizon.vr.keyboard_hints",
+    },
+    OptInfo {
         key: "horizonMultiview",
         name: "HORIZON_MULTIVIEW",
         decimals: 0,
