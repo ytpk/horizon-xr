@@ -96,6 +96,9 @@ pub enum Preset {
     Balanced,
     Quality,
     Ultra,
+    /// A Meta Quest 3 or 3S, as measured on a Quest 3: also sets the VR settings that keep its
+    /// frame rate (`preset::table`, `preset::QUEST_VR`). Offered on a headset only.
+    Quest,
     #[default]
     Custom,
 }
@@ -108,6 +111,24 @@ impl Preset {
         Preset::Ultra,
         Preset::Custom,
     ];
+    /// The presets a headset offers: the Quest's first, then the others.
+    pub const HEADSET: [Preset; 7] = [
+        Preset::Quest,
+        Preset::FullPerformance,
+        Preset::Performance,
+        Preset::Balanced,
+        Preset::Quality,
+        Preset::Ultra,
+        Preset::Custom,
+    ];
+    /// The presets the preset button goes through here: [`Self::HEADSET`] with a headset.
+    pub fn offered() -> &'static [Preset] {
+        if crate::gfx::headset::installed() {
+            &Self::HEADSET
+        } else {
+            &Self::ALL
+        }
+    }
     pub fn name(self) -> &'static str {
         match self {
             Preset::FullPerformance => "full_performance",
@@ -115,6 +136,7 @@ impl Preset {
             Preset::Balanced => "balanced",
             Preset::Quality => "quality",
             Preset::Ultra => "ultra",
+            Preset::Quest => "quest",
             Preset::Custom => "custom",
         }
     }
@@ -125,11 +147,12 @@ impl Preset {
             Preset::Balanced => "Balanced",
             Preset::Quality => "Quality",
             Preset::Ultra => "Ultra",
+            Preset::Quest => "Quest 3/3S",
             Preset::Custom => "Custom",
         }
     }
     fn parse(s: &str) -> Self {
-        Self::ALL
+        Self::HEADSET
             .into_iter()
             .find(|p| p.name() == s)
             .unwrap_or_default()
@@ -1944,7 +1967,7 @@ mod tests {
     #[test]
     fn presets_keep_the_leaf_culling_choice() {
         for mode in LeafCullingMode::ALL {
-            for preset in Preset::ALL {
+            for preset in Preset::HEADSET {
                 let mut s = crate::settings::Settings::default();
                 s.horizon.leaf_culling = mode;
                 apply_preset(preset, &mut s);
@@ -2024,7 +2047,7 @@ mod tests {
             assert_eq!(Graphics::parse(text).far_detail, FarDetail::Full);
         }
         // No preset changes it.
-        for preset in Preset::ALL {
+        for preset in Preset::HEADSET {
             let mut s = crate::settings::Settings::default();
             apply_preset(preset, &mut s);
             assert_eq!(s.horizon.far_detail, FarDetail::Full, "{preset:?}");
@@ -2034,7 +2057,7 @@ mod tests {
     #[test]
     fn a_preset_picks_one_anti_aliasing_mode() {
         // 4x MSAA left on beside a preset's FXAA ran both, FXAA blurring the resolved frame.
-        for preset in Preset::ALL {
+        for preset in Preset::HEADSET {
             let mut s = crate::settings::Settings::default();
             s.horizon.msaa4x = true;
             apply_preset(preset, &mut s);
@@ -2052,7 +2075,7 @@ mod tests {
         // The Performance preset used to turn them off, which froze the fire,
         // the water, the lava and the portals (#2064).
         assert!(Graphics::default().animated_textures);
-        for preset in Preset::ALL {
+        for preset in Preset::HEADSET {
             let mut s = crate::settings::Settings::default();
             apply_preset(preset, &mut s);
             assert!(

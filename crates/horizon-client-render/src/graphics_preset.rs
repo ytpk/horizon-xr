@@ -121,9 +121,48 @@ fn table(preset: Preset) -> Option<Table> {
             fxaa: true,
             dither_cutout_mips: true,
         },
+        // A Quest 3 or 3S (one GPU, the 3S with fewer pixels per eye): the distance that keeps
+        // the refresh rate of `QUEST_VR` on a Quest 3 (docs/quest-foveated-multiview.md), the
+        // clouds, shadows and simulation distance of horizon-quest's first-start options, fewer
+        // particles, mipmaps against the shimmer of distant blocks in the lenses, and nothing
+        // that keeps the world out of the single multiview pass: no FXAA, the world at its full
+        // resolution (a headset's render scale is its own setting).
+        Preset::Quest => Table {
+            render_distance: 12,
+            simulation_distance: 6,
+            clouds: "fast",
+            particles: 1,
+            entity_shadows: false,
+            biome_blend: 1,
+            mipmap_levels: 4,
+            entity_distance: 0.75,
+            cutout_leaves: false,
+            weather_radius: 5,
+            lod_distance: 0,
+            opaque_ice: false,
+            resolution_scale: 100,
+            fxaa: false,
+            dither_cutout_mips: false,
+        },
         Preset::Custom => return None,
     })
 }
+
+/// The VR settings the Quest 3/3S preset sets with its table: the single stereo pass straight
+/// into the runtime's two-layer images (+40% frames at 16 chunks on a Quest 3), the refresh rate
+/// that distance holds (120 FPS with 2 ms to spare there), the runtime's recommended eye size,
+/// and LOW fixed foveation kept in that pass: nearly all of HIGH's 0.6 ms, for lens edges that
+/// look nearly the same in a screenshot (read at the next start).
+pub const QUEST_VR: &[(&str, &str)] = &[
+    ("horizonMultiview", "true"),
+    ("horizonNativeStereo", "true"),
+    ("horizonRefreshRate", "120.0"),
+    ("renderScaleFactor", "1.0"),
+    ("horizonLeanOpaque", "true"),
+    ("horizonLeanCutout", "true"),
+    ("horizonFoveation", "LOW"),
+    ("horizonFoveatedMultiview", "true"),
+];
 
 /// Sets what `preset`'s table names, in vanilla's options and Horizon's own.
 pub fn apply_preset(preset: Preset, s: &mut Settings) {
@@ -167,4 +206,68 @@ pub fn apply_preset(preset: Preset, s: &mut Settings) {
     g.taa = false;
     g.msaa4x = false;
     g.upscaling = Upscaling::Native;
+    if preset == Preset::Quest {
+        // Improved Transparency would keep the world out of the single multiview pass too.
+        s.improved_transparency = false;
+        let vr = std::sync::Arc::make_mut(&mut s.vr);
+        for (key, value) in QUEST_VR {
+            vr.set(key, value);
+        }
+    }
+}
+
+#[cfg(test)]
+mod quest_tests {
+    use super::{Preset, QUEST_VR, apply_preset};
+    use crate::settings::Settings;
+    use horizon_client_input::headset::VrSettings;
+
+    #[test]
+    fn a_headset_offers_the_quest_preset_first_and_a_desktop_does_not() {
+        assert_eq!(Preset::HEADSET[0], Preset::Quest);
+        assert_eq!(Preset::HEADSET[1..], Preset::ALL);
+        assert_eq!(Preset::parse("quest"), Preset::Quest);
+        assert_eq!(Preset::parse(Preset::Quest.name()), Preset::Quest);
+    }
+
+    #[test]
+    fn every_vr_value_of_the_quest_preset_is_a_setting_it_accepts() {
+        let mut vr = VrSettings::horizon();
+        for (key, value) in QUEST_VR {
+            assert!(vr.set(key, value), "{key} refuses {value}");
+        }
+    }
+
+    #[test]
+    fn the_quest_preset_turns_multiview_on_and_leaves_nothing_that_blocks_it() {
+        let mut s = Settings {
+            improved_transparency: true,
+            horizon: crate::graphics::Graphics {
+                fxaa: true,
+                resolution_scale: 75,
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        {
+            let vr = std::sync::Arc::make_mut(&mut s.vr);
+            vr.set("horizonMultiview", "false");
+            vr.set("horizonNativeStereo", "false");
+            vr.set("horizonRefreshRate", "72.0");
+        }
+        apply_preset(Preset::Quest, &mut s);
+        assert_eq!(s.horizon.preset, Preset::Quest);
+        assert!(!s.improved_transparency);
+        assert!(!s.horizon.fxaa && !s.horizon.taa && !s.horizon.msaa4x);
+        assert_eq!(s.horizon.resolution_scale, 100);
+        assert!(s.vr.bool("horizonMultiview") && s.vr.bool("horizonNativeStereo"));
+        for (key, value) in QUEST_VR {
+            let mut wanted = VrSettings::horizon();
+            wanted.set(key, value);
+            assert_eq!(s.vr.raw_value(key), wanted.raw_value(key), "{key}");
+        }
+        // Another preset leaves the VR settings as the Quest's left them.
+        apply_preset(Preset::Balanced, &mut s);
+        assert!(s.vr.bool("horizonMultiview"));
+    }
 }

@@ -58,6 +58,17 @@ terrain and far-detail tiles, so the world may briefly reload. The setting is sa
 Shader packs use normal transparent water even when the preference is enabled.
 Actual Quest FPS improvement still needs testing.
 
+## Quest 3/3S graphics preset
+
+On the headset, **Options → Video Settings → General → Horizon Preset** offers **Quest 3/3S**
+first. It sets the game's options for the Quest's GPU: 12 chunks of render distance, 6 of
+simulation distance, fast clouds, fewer particles, no entity shadows, mipmaps, fast leaves,
+no FXAA and the world at full resolution. It also sets the VR settings: multiview straight
+into the native stereo swapchain, 120 Hz, the runtime's recommended eye size, and LOW fixed
+foveation with multiview + foveation (foveation takes effect at the next start). Measured on
+a Quest 3, 12 chunks hold 120 FPS with about 2 ms to spare. Changing any option afterwards
+makes the preset Custom; the VR settings keep what was set.
+
 ## Foveated multiview
 
 Fixed foveation (LOW, MEDIUM or HIGH in the room's graphics settings, read at start) keeps

@@ -9,7 +9,8 @@ copy a full-rate stereo image into a foveated destination.
 
 In the startup room, Multiview is on by default on the graphics page. In additional graphics
 options, select a foveation level and restart the app to activate it; multiview + foveation is
-on by default. The same switches are on the VR Rendering pages.
+on by default. The same switches are on the VR Rendering pages. The Quest 3/3S graphics preset
+turns all three on, with LOW foveation.
 
 With multiview + foveation off, active foveation keeps the world out of standard multiview:
 the per-eye foveated renderer draws the eyes in separate passes, about 3 ms slower a frame on a

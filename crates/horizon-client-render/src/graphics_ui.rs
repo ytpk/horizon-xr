@@ -1102,7 +1102,7 @@ impl H {
             all[if back { (i + n - 1) % n } else { (i + 1) % n }]
         }
         if self == H::Preset {
-            let preset = step(&Preset::ALL, s.horizon.preset, back);
+            let preset = step(Preset::offered(), s.horizon.preset, back);
             crate::graphics::apply_preset(preset, s);
             s.horizon.preset = preset;
             return;
@@ -2705,7 +2705,7 @@ mod tests {
         // No preset sets it.
         for on in [false, true] {
             s.horizon.translucent_batching = on;
-            for preset in Preset::ALL {
+            for preset in Preset::HEADSET {
                 crate::graphics::apply_preset(preset, &mut s);
                 assert_eq!(s.horizon.translucent_batching, on, "{preset:?}");
             }
