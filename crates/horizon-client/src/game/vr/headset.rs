@@ -65,7 +65,8 @@ pub(super) struct Headset {
     pub(super) frame_eye: Option<[f64; 3]>,
     /// The aim's yaw (play space) the player last followed: the game's yaw
     /// minus it is where the body faces, which the turn stick and the server
-    /// turn.
+    /// turn. Kept while nothing is tracked; none out of a world, so the next
+    /// one lines the room up on the head ([`followed_yaw`]).
     head_yaw: Option<f32>,
     /// The pointer's last place on the menu panel (window pixels).
     pointer: Option<(f64, f64)>,
@@ -412,7 +413,9 @@ impl Game<'_> {
 
     /// Once per frame: the player looks where the aim (the main hand's
     /// controller, or the head seated) points, from the body's facing. In a
-    /// menu the view stays and the body with it.
+    /// menu the view stays and the body with it. The room keeps its rotation from
+    /// frame to frame; only on the first frame in a world is it lined up, on the
+    /// head (see [`followed_yaw`]).
     pub(super) fn head_look(&mut self) {
         let acting = if self.headset_off_acts() {
             headset::off_hand().map(|h| headset::angles(h.aim.1))
@@ -425,16 +428,31 @@ impl Game<'_> {
             .or_else(|| self.headset_moving_look())
             .or_else(headset::aim)
         else {
-            self.pad.headset.head_yaw = None;
+            // Nothing tracked (the headset off or asleep): the room keeps its rotation until the
+            // head or a hand is back, rather than turning after wherever the right controller
+            // then points.
             return;
         };
         let snap = headset::take_snap_turn();
-        if snap != 0.0 && self.player.is_some() && !self.pad_in_menu() {
+        if self.player.is_none() {
+            // Out of a world (the title, a loading screen): the room keeps its rotation, and
+            // the next world lines it up afresh.
+            self.pad.headset.head_yaw = None;
+            return;
+        }
+        if snap != 0.0 && !self.pad_in_menu() {
             self.turn_player(f64::from(snap / 0.15), 0.0);
         }
-        let body = self.yaw - self.pad.headset.head_yaw.unwrap_or(aim[0]);
+        let followed = followed_yaw(
+            self.pad.headset.head_yaw,
+            headset::head().map(|head| head[0]),
+            aim[0],
+        );
+        // Kept in a menu too, where the player does not turn: the room holds still.
+        self.pad.headset.head_yaw = Some(followed);
+        let body = self.yaw - followed;
         self.headset_room_walk(body);
-        if self.player.is_some() && !self.pad_in_menu() {
+        if !self.pad_in_menu() {
             let (yaw, pitch) = headset::turn_toward_head(body, aim, self.yaw, self.pitch);
             if yaw != 0.0 || pitch != 0.0 {
                 // `Entity.turn` takes the mouse's units: 0.15 degrees each.
@@ -1048,6 +1066,16 @@ impl Game<'_> {
     }
 }
 
+/// The yaw (play space, degrees) the player's facing is measured from this frame (`head_look`):
+/// the aim the player last followed (`last`), so the room keeps its rotation through menus and
+/// lost tracking; or, on the first frame in a world, the head's, so the player sees what the
+/// character faced however the controllers are held (the aim's, while the head is untracked).
+/// Vivecraft never turns the room after a controller either: its `worldRotation` only changes by
+/// turning.
+fn followed_yaw(last: Option<f32>, head: Option<f32>, aim: f32) -> f32 {
+    last.or(head).unwrap_or(aim)
+}
+
 /// Logs what became of the headset's crosshair when that changes (`Horizon XR: crosshair ...`),
 /// so a headset log tells why none shows.
 pub(super) fn crosshair_state(state: &'static str) {
@@ -1179,6 +1207,20 @@ mod tests {
             headset_eye_height(Pose::Standing, false, true, STANDING, STANDING, 0.1),
             STANDING
         );
+    }
+
+    #[test]
+    fn a_world_lines_the_room_up_on_the_head_and_then_keeps_it() {
+        // The first frame in a world: the head faces where the character faced (yaw 30), wherever
+        // the right controller points (90 degrees to the side here).
+        let (saved, head, aim) = (30.0_f32, 10.0_f32, 100.0_f32);
+        let body = saved - followed_yaw(None, Some(head), aim);
+        assert!((body + head - saved).abs() < 1e-5);
+        // The player then turns to the aim; the next frames measure from it, so the room stays.
+        let yaw = body + aim;
+        assert!((yaw - followed_yaw(Some(aim), Some(head + 40.0), aim + 5.0) - body).abs() < 1e-5);
+        // An untracked head leaves the aim to line it up, as before.
+        assert_eq!(followed_yaw(None, None, aim), aim);
     }
 
     #[test]
