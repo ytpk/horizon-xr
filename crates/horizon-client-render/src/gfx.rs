@@ -2494,6 +2494,8 @@ pub struct Renderer {
     stereo_targets: Option<multiview::Targets>,
     stereo_destinations: Option<[wgpu::Texture; 2]>,
     stereo_failed: bool,
+    /// A frame drawn into the runtime's two-layer swapchain failed: it is not asked for again.
+    native_array_failed: bool,
     stereo_status: Option<bool>,
     stereo_stable_frames: u32,
     stereo_sample_size: [u32; 2],
@@ -5798,6 +5800,7 @@ impl Renderer {
             stereo_targets: None,
             stereo_destinations: None,
             stereo_failed: false,
+            native_array_failed: false,
             stereo_status: None,
             stereo_stable_frames: 0,
             stereo_sample_size: [0, 0],

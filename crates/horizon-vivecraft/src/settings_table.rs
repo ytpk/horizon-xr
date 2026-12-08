@@ -1308,6 +1308,13 @@ pub const DEFS: &[Def] = &[
         default: "false",
         range: None,
     },
+    // Experimental: multiview straight into a two-layer OpenXR swapchain without foveation.
+    Def {
+        key: "horizonNativeStereo",
+        kind: Kind::Bool,
+        default: "false",
+        range: None,
+    },
     // Experimental stereo world pass, with automatic compatibility fallback.
     Def {
         key: "horizonMultiview",

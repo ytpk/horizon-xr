@@ -233,11 +233,12 @@ impl Renderer {
         let body_yaw = horizon_client_input::headset::body_yaw();
         // A native array is usable only by the multiview path. Probe the exact pipeline
         // set before acquiring it; a refused request still returns the normal eye pair.
-        let foveated =
-            horizon_client_input::headset_display::snapshot().is_some_and(|info| info.foveated);
-        let request_array = foveated
-            && horizon_client_input::headset_display::snapshot()
-                .is_some_and(|info| info.foveated_stereo_capable)
+        let display = horizon_client_input::headset_display::snapshot();
+        let foveated = display.as_ref().is_some_and(|info| info.foveated);
+        let native_stereo = horizon_client_input::headset::settings().bool("horizonNativeStereo");
+        let request_array = display
+            .as_ref()
+            .is_some_and(|info| native_array_wanted(info, native_stereo, self.native_array_failed))
             && layers != headset::Layers::Flat
             && self.stereo_compatible(frame)
             && self.swap_stereo_pipelines();
@@ -457,17 +458,25 @@ impl Renderer {
                 }
                 let stereo_drawn = stereo && self.stereo_targets.is_some();
                 if native_array && (!stereo_drawn || drawn.is_err()) {
-                    self.stereo_failed = true;
+                    // The array is not asked for again. Without foveation the next frame takes the
+                    // two-layer target and its copies; under it, separate eye passes, as multiview
+                    // has no other way there.
+                    self.native_array_failed = true;
+                    if foveated {
+                        self.stereo_failed = true;
+                    }
                     headset::with(|h| h.discard_frame());
                     log::warn!(
-                        "Quest native foveated multiview frame discarded; using per-eye fallback next frame"
+                        "Quest native stereo array frame discarded; falling back from the next frame"
                     );
                 }
                 if self.stereo_status != Some(stereo_drawn) || self.stereo_sample_size != size {
                     log::info!(
                         "Quest world rendering: {}",
-                        if stereo_drawn && native_array {
+                        if stereo_drawn && native_array && foveated {
                             "single-pass multiview (native foveated array)"
+                        } else if stereo_drawn && native_array {
+                            "single-pass multiview (native array)"
                         } else if stereo_drawn {
                             "single-pass multiview (2 layers)"
                         } else {
@@ -775,9 +784,62 @@ impl Renderer {
     }
 }
 
+/// Whether to ask the runtime for the two-layer swapchain the multiview pass draws straight
+/// into, so no layer is copied to an eye's image: under foveation when the device can take its
+/// density maps (`horizonFoveatedMultiview` is checked with the pass's other conditions,
+/// `stereo_blocker`), without it when `horizonNativeStereo` asks. Never again once the runtime
+/// refused one or a frame drawn into one failed (`failed`).
+fn native_array_wanted(
+    info: &horizon_client_input::headset_display::DisplayInfo,
+    native_stereo: bool,
+    failed: bool,
+) -> bool {
+    !failed
+        && !info.stereo_array_refused
+        && if info.foveated {
+            info.foveated_stereo_capable
+        } else {
+            native_stereo
+        }
+}
+
 /// `HORIZON_XR_LAYOUT=barrier`: leave the headset's images in the runtime's layout with a
 /// barrier instead of a load-and-store pass (off: the pass, which is known to work).
 fn layout_by_barrier() -> bool {
     static BARRIER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *BARRIER.get_or_init(|| std::env::var("HORIZON_XR_LAYOUT").as_deref() == Ok("barrier"))
+}
+
+#[cfg(test)]
+mod native_array_tests {
+    use super::native_array_wanted;
+    use horizon_client_input::headset_display::DisplayInfo;
+
+    #[test]
+    fn the_array_is_asked_for_by_foveation_or_by_the_setting_until_it_fails() {
+        let plain = DisplayInfo::default();
+        assert!(!native_array_wanted(&plain, false, false));
+        assert!(native_array_wanted(&plain, true, false));
+        assert!(!native_array_wanted(&plain, true, true), "a failed frame");
+        let refused = DisplayInfo {
+            stereo_array_refused: true,
+            ..DisplayInfo::default()
+        };
+        assert!(
+            !native_array_wanted(&refused, true, false),
+            "the runtime refused"
+        );
+        // Under foveation the device decides, whatever the setting says.
+        let foveated = DisplayInfo {
+            foveated: true,
+            foveated_stereo_capable: true,
+            ..DisplayInfo::default()
+        };
+        assert!(native_array_wanted(&foveated, false, false));
+        let incapable = DisplayInfo {
+            foveated: true,
+            ..DisplayInfo::default()
+        };
+        assert!(!native_array_wanted(&incapable, true, false));
+    }
 }

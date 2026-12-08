@@ -2103,6 +2103,15 @@ pub const OPTS: &[OptInfo] = &[
         lang: "horizon.vr.foveated_multiview",
     },
     OptInfo {
+        key: "horizonNativeStereo",
+        name: "HORIZON_NATIVE_STEREO",
+        decimals: 0,
+        on: "options.on",
+        off: "options.off",
+        class: "",
+        lang: "horizon.vr.native_stereo",
+    },
+    OptInfo {
         key: "horizonFoveation",
         name: "HORIZON_FOVEATION",
         decimals: -2,

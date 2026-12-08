@@ -51,6 +51,33 @@ An enabled checkbox alone does not establish that both features are active. The 
 continues to count actual multiview frames. Initial device logs report non-subsampled image
 support; refusal logs explain why the native path was rejected.
 
+## Native stereo without foveation
+
+`horizonNativeStereo` (Experimental Native Stereo, on the VR Rendering pages) is a saved VR
+boolean, off by default. With Multiview on and no active foveation, the renderer asks OpenXR
+for the same two-layer swapchain, without the foveation chain or density maps, and the
+multiview world pass draws straight into the image it acquires.
+
+Ordinary multiview draws into an intermediate two-layer target, then copies each layer to its
+eye's image every frame: a full-resolution read and write of both eyes' colour on top of the
+world pass, and the intermediate target's memory. This option removes both. It does not change
+the picture or the work of the world pass itself, and its frame-rate effect is not measured:
+compare it with ordinary multiview on a Quest at the same eye size and refresh rate.
+
+- A refused swapchain (creation or acquisition) marks the array refused for the session
+  (`DisplayInfo::stereo_array_refused`), and the renderer stops asking for it.
+- A frame drawn into the array that fails is discarded and the array is not asked for again:
+  without foveation the next frames use ordinary multiview; under foveation, separate eye
+  passes, as before.
+- Under foveation this option does nothing: `horizonFoveatedMultiview` and the device's
+  non-subsampled image support decide, as described above.
+- The per-eye swapchains are kept for the fallback, so memory use grows.
+- The log says `Quest world rendering: single-pass multiview (native array)`.
+
+Device checks: both eyes' images and projection, the HUD and overlay panels, SpaceWarp,
+dynamic resolution, resolution changes and sleep/resume with the option on, then world GPU
+time and FPS against ordinary multiview.
+
 ## Validation limits
 
 Software Vulkan tests can verify eye separation and direct rendering into a supplied color

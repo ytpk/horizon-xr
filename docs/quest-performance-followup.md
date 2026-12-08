@@ -38,8 +38,9 @@ run once for the stereo world render, using the existing union cull frustum.
 The current OpenXR interface retains separate per-eye swapchains. Each internal
 layer is copied to its runtime image in the same command buffer as the world.
 This is real multiview, but it adds color-copy bandwidth and intermediate target
-memory. Direct rendering into a native two-layer OpenXR swapchain remains future
-work and is likely more valuable when bandwidth is the bottleneck.
+memory. Direct rendering into a native two-layer OpenXR swapchain, without the copies,
+is the experimental `horizonNativeStereo` option, off by default until it is measured on
+a Quest ([native stereo](quest-foveated-multiview.md#native-stereo-without-foveation)).
 
 Compatibility fallback preserves the selected picture. Shader packs, native
 render hooks, HDR, improved transparency/OIT, world post scaling/FXAA, post
