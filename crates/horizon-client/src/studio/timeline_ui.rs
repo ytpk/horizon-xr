@@ -255,7 +255,7 @@ impl TimelineUi {
 
     #[expect(
         clippy::disallowed_methods,
-        reason = "known gap: the replay studio timeline does not register these buttons, so controllers cannot reach them"
+        reason = "known gap: the timeline is drawn over play, where a controller drives the player and never menu focus, so registering these buttons alone would not reach them; it needs a studio controller mode (the Quest build has no studio: no horizon-extras)"
     )]
     fn render_header(
         &self,
