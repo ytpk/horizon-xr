@@ -784,28 +784,52 @@ impl Renderer {
     }
 }
 
-/// The angle (radians) the stereo eyes turned and the metres the camera moved since the last
-/// stereo frame, for recall culling (`cull::recall_margin`, `cull::RECALL_MAX_MOVE`); `None` for
-/// a frame that is not stereo (`eyes`), and the first one after it. `last` keeps this frame's.
-pub(super) fn recall_motion(
-    last: &mut Option<(glam::Vec3, glam::DVec3)>,
-    eyes: Option<[super::view::View; 2]>,
-    camera: glam::DVec3,
-) -> Option<(f32, f64)> {
-    let Some(eyes) = eyes else {
-        *last = None;
-        return None;
-    };
-    let forward = eyes[0]
-        .view
-        .inverse()
-        .transform_vector3(glam::Vec3::NEG_Z)
-        .normalize_or_zero();
-    let (was, at) = last.replace((forward, camera))?;
-    Some((
-        was.dot(forward).clamp(-1.0, 1.0).acos(),
-        (camera - at).length(),
-    ))
+/// The stereo eyes' recent motion, for recall culling (`cull::recall_margin`,
+/// `cull::RECALL_MAX_MOVE`). A result is used about `cull::RECALL_LEAD_FRAMES` frames after its
+/// test, so what counts is the largest turn and travel of the last few frames, not only the
+/// last one's (a head shaking, a flight slowing down).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct RecallMotion {
+    /// The last stereo frame's view direction and eye (in the world).
+    last: Option<(glam::Vec3, glam::DVec3)>,
+    /// The turn (radians) and travel (metres) between the last stereo frames.
+    recent: [(f32, f64); 4],
+    next: usize,
+}
+
+impl RecallMotion {
+    /// Takes this frame's eyes and camera: the largest angle the eyes turned and the most metres
+    /// they travelled between two of the last four stereo frames, the head's own moves in the
+    /// room included (the eyes' views carry their offset from the camera). `None` for a frame
+    /// that is not stereo (`eyes`), after which the history starts again, and for the first one.
+    pub(super) fn update(
+        &mut self,
+        eyes: Option<[super::view::View; 2]>,
+        camera: glam::DVec3,
+    ) -> Option<(f32, f64)> {
+        let Some(eyes) = eyes else {
+            *self = Self::default();
+            return None;
+        };
+        let inverse = eyes[0].view.inverse();
+        let forward = inverse
+            .transform_vector3(glam::Vec3::NEG_Z)
+            .normalize_or_zero();
+        let eye = camera + inverse.transform_point3(glam::Vec3::ZERO).as_dvec3();
+        let (was, at) = self.last.replace((forward, eye))?;
+        self.recent[self.next] = (
+            was.dot(forward).clamp(-1.0, 1.0).acos(),
+            (eye - at).length(),
+        );
+        self.next = (self.next + 1) % self.recent.len();
+        Some(
+            self.recent
+                .iter()
+                .fold((0.0, 0.0), |(turn, travel), &(t, m)| {
+                    (f32::max(turn, t), f64::max(travel, m))
+                }),
+        )
+    }
 }
 
 /// Whether to ask the runtime for the two-layer swapchain the multiview pass draws straight
@@ -832,6 +856,63 @@ fn native_array_wanted(
 fn layout_by_barrier() -> bool {
     static BARRIER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     *BARRIER.get_or_init(|| std::env::var("HORIZON_XR_LAYOUT").as_deref() == Ok("barrier"))
+}
+
+#[cfg(test)]
+mod recall_motion_tests {
+    use super::RecallMotion;
+    use glam::{DVec3, Mat4, Quat, Vec3};
+
+    /// Both eyes at `offset` from the camera (the head's place in the room), turned `yaw`.
+    fn eyes(yaw_degrees: f32, offset: Vec3) -> Option<[super::super::view::View; 2]> {
+        let eye = Mat4::from_rotation_translation(
+            Quat::from_rotation_y(yaw_degrees.to_radians()),
+            offset,
+        );
+        let view = super::super::view::View {
+            view: eye.inverse(),
+            projection: Mat4::IDENTITY,
+            aspect: 1.0,
+            tan_half_fov: 1.0,
+        };
+        Some([view; 2])
+    }
+
+    #[test]
+    fn the_margin_follows_the_eyes_largest_turn_and_travel_of_the_last_frames() {
+        let mut motion = RecallMotion::default();
+        let camera = DVec3::new(100.0, 70.0, -20.0);
+        assert_eq!(motion.update(eyes(0.0, Vec3::ZERO), camera), None);
+        // The camera flies 0.1 m and the head turns 2 degrees.
+        let (turn, travel) = motion
+            .update(eyes(2.0, Vec3::ZERO), camera + DVec3::X * 0.1)
+            .unwrap();
+        assert!((turn.to_degrees() - 2.0).abs() < 1e-3, "{turn}");
+        assert!((travel - 0.1).abs() < 1e-6, "{travel}");
+        // Then the head leans 5 cm in the room with the camera still: the eyes travel all the same.
+        let (_, travel) = motion
+            .update(eyes(2.0, Vec3::Z * 0.05), camera + DVec3::X * 0.1)
+            .unwrap();
+        assert!((travel - 0.1).abs() < 1e-6, "the larger travel is kept");
+        // Held still: the flight's frame counts until four newer frames have passed it.
+        for _ in 0..2 {
+            let (turn, travel) = motion
+                .update(eyes(2.0, Vec3::Z * 0.05), camera + DVec3::X * 0.1)
+                .unwrap();
+            assert!(turn > 0.0 && travel > 0.09);
+        }
+        let (turn, travel) = motion
+            .update(eyes(2.0, Vec3::Z * 0.05), camera + DVec3::X * 0.1)
+            .unwrap();
+        assert!(turn < 1e-6, "{turn}");
+        assert!(
+            (travel - 0.05).abs() < 1e-6,
+            "the lean is still within the last four"
+        );
+        // A frame that is not stereo starts the history again.
+        assert_eq!(motion.update(None, camera), None);
+        assert_eq!(motion.update(eyes(90.0, Vec3::ZERO), camera), None);
+    }
 }
 
 #[cfg(test)]

@@ -2507,9 +2507,9 @@ pub struct Renderer {
     eye_mask: Option<vis_mask::EyeMask>,
     /// Both eyes' hidden areas for the stereo world pass, which draws each in its own layer.
     stereo_mask: Option<[vis_mask::EyeMask; 2]>,
-    /// The last stereo frame's view direction and camera, for recall culling's margin and its
-    /// pause on fast moves (`recall_motion`).
-    recall_view: Option<(Vec3, DVec3)>,
+    /// The stereo eyes' last turns and travels, for recall culling's margin and its pause on
+    /// fast moves (`quest_render::RecallMotion`).
+    recall_motion: quest_render::RecallMotion,
     vis_mask: Option<vis_mask::VisMask>,
     /// The depth buffer of the headset's other image size (eyes or panel),
     /// kept while frames alternate between them.
@@ -5810,7 +5810,7 @@ impl Renderer {
             headset_cull: None,
             eye_mask: None,
             stereo_mask: None,
-            recall_view: None,
+            recall_motion: quest_render::RecallMotion::default(),
             vis_mask: None,
             headset_depth: None,
             surface_unconfigured: false,
@@ -10254,11 +10254,10 @@ impl Renderer {
         // as one list of indirect draws over the section arena.
         self.draws.clear();
         self.draw_pages.clear();
-        // Recall's results are used a few frames after their tests: the eyes' turn since the
-        // last frame sizes the boxes' margin, and a move faster than it can follow (a fast
-        // flight) draws every section this frame.
-        let recall_turn =
-            quest_render::recall_motion(&mut self.recall_view, self.stereo_views, frame.camera);
+        // Recall's results are used a few frames after their tests: the eyes' recent turn and
+        // travel size the boxes' margin, and a move faster than it can follow (a fast flight)
+        // draws every section this frame.
+        let recall_turn = self.recall_motion.update(self.stereo_views, frame.camera);
         let recall_steady = recall_turn.is_none_or(|(_, moved)| moved < cull::RECALL_MAX_MOVE);
         // Occlusion culling leaves the sections its last result did not see
         // to phase 2, after the others, with instance counts of 0. Whether
@@ -11657,6 +11656,7 @@ impl Renderer {
             );
             cull.set_margin(cull::recall_margin(
                 recall_turn.map_or(0.0, |(turn, _)| turn),
+                recall_turn.map_or(0.0, |(_, travel)| travel as f32),
             ));
             cull.upload(
                 &self.device,

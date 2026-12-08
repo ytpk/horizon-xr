@@ -41,8 +41,15 @@ pass's boxes grow (`Cull::set_margin`, `recall_margin`):
 
 - by 0.03 per block of distance with the eyes still (about 1.7 degrees), and at least 0.75 of a
   block near the eyes;
-- plus the tangent of four frames of the eyes' last turn between frames (`quest_render.rs`
-  `recall_motion`): a degree a frame adds about 4 degrees;
+- plus the tangent of four frames of the eyes' turn between frames (`quest_render.rs`
+  `RecallMotion`): a degree a frame adds about 4 degrees;
+- plus four frames of the eyes' travel over 1.5 blocks (`cull::RECALL_NEAR_EDGE`): what an
+  edge hides changes by the eyes' travel over its distance, so the rim of a ravine or a cliff
+  under the eyes uncovers the most. Flying in creative (10.9 m/s at 120 Hz) adds about 14
+  degrees; walking, about 5. Without it, flying over a ravine showed its walls a few frames
+  late, as white flashes of sky (a player's report, 2026-12-08);
+- the turn and the travel are the largest of the last four frames (the head and the camera,
+  the head's own moves in the room included), not only the last one's;
 - a camera moving more than 0.3 m between frames (36 m/s at 120 Hz: a fast flight, an elytra)
   draws every section until it slows.
 
@@ -59,5 +66,6 @@ and boxes around the eyes count as seen untested.
 
 - With the head moving: whether terrain edges show holes for a frame or two when turning the
   head fast. If they do, turn the setting off and report it.
+- Flying over a ravine with the travel margin (the flashes a player saw before it).
 - A Quest 3S on the current system.
 - Long sessions (the readbacks' memory is fixed: three buffers).

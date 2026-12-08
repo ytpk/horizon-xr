@@ -107,13 +107,20 @@ pub const RECALL_LEAD_FRAMES: f32 = 4.0;
 /// The camera moving more than this between frames (metres: 36 m/s at 120 Hz, a fast flight
 /// or an elytra) draws every section until it slows: the margin cannot follow that.
 pub const RECALL_MAX_MOVE: f64 = 0.3;
+/// The nearest edge (blocks from the eyes) whose sweep the boxes follow when the eyes travel:
+/// what an edge hides changes by the eyes' travel over its distance, so a ravine's rim or a
+/// cliff's edge under the eyes uncovers the most. About the eyes' height over the ground; a
+/// nearer edge can still leave a hole for a frame.
+pub const RECALL_NEAR_EDGE: f32 = 1.5;
 
-/// Recall: the boxes' growth per block of distance when the eyes turned `turn` radians since
-/// the last frame (`Cull::set_margin`): the tangent of the angle they may turn before the
-/// result is used.
-pub fn recall_margin(turn: f32) -> f32 {
+/// Recall: the boxes' growth per block of distance when the eyes turned `turn` radians and
+/// travelled `travel` metres between frames (`Cull::set_margin`): the tangent of the angle they
+/// may turn before the result is used, and the angle their travel in that time sweeps past an
+/// edge `RECALL_NEAR_EDGE` away. Flying over a ravine without the travel term showed its walls a
+/// few frames late, as white flashes of sky.
+pub fn recall_margin(turn: f32, travel: f32) -> f32 {
     let lead = (turn.abs() * RECALL_LEAD_FRAMES).min(1.2);
-    RECALL_BASE_MARGIN + lead.tan()
+    RECALL_BASE_MARGIN + lead.tan() + travel.abs() * RECALL_LEAD_FRAMES / RECALL_NEAR_EDGE
 }
 const FREE: u8 = 0;
 const PENDING: u8 = 1;
@@ -1805,16 +1812,33 @@ mod tests {
 
     #[test]
     fn recall_boxes_grow_by_the_turn_their_result_waits_for() {
-        let still = recall_margin(0.0);
+        let still = recall_margin(0.0, 0.0);
         assert!((still - RECALL_BASE_MARGIN).abs() < 1e-6);
         // A degree a frame: the four frames before the result is used, about 4 degrees more.
-        let turning = recall_margin(1f32.to_radians());
+        let turning = recall_margin(1f32.to_radians(), 0.0);
         assert!(
             (turning - still - 4f32.to_radians().tan()).abs() < 1e-4,
             "{turning}"
         );
         // A snap turn's growth stays finite; the box then covers the screen and counts as seen.
-        assert!(recall_margin(std::f32::consts::FRAC_PI_4).is_finite());
+        assert!(recall_margin(std::f32::consts::FRAC_PI_4, 0.0).is_finite());
+    }
+
+    #[test]
+    fn recall_boxes_grow_by_the_travel_their_result_waits_for() {
+        let still = recall_margin(0.0, 0.0);
+        // Flying in creative (10.9 m/s at 120 Hz): four frames of travel past the rim of a
+        // ravine 1.5 blocks under the eyes sweep about 14 degrees, so a box 50 blocks away
+        // grows by about 14 blocks.
+        let flying = recall_margin(0.0, 10.9 / 120.0);
+        let swept = 4.0 * 10.9 / 120.0 / RECALL_NEAR_EDGE;
+        assert!((flying - still - swept).abs() < 1e-5, "{flying}");
+        assert!((13.0..14.5).contains(&(50.0 * flying)), "{}", 50.0 * flying);
+        // Walking grows them less, and the travel adds to the turn.
+        let walking = recall_margin(0.0, 4.3 / 120.0);
+        assert!(still < walking && walking < flying);
+        let both = recall_margin(1f32.to_radians(), 4.3 / 120.0);
+        assert!((both - recall_margin(1f32.to_radians(), 0.0) - (walking - still)).abs() < 1e-5);
     }
 
     #[test]
