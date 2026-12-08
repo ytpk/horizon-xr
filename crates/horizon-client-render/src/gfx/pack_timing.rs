@@ -170,6 +170,15 @@ struct CounterSamples {
     parts: Vec<(String, VecDeque<Counters>)>,
 }
 
+/// A pass's times over its last `WINDOW` timed frames that ran it.
+struct PassSamples {
+    name: String,
+    /// Milliseconds, oldest first.
+    times: VecDeque<f32>,
+    /// Timed frames in a row that have not run the pass.
+    missed: usize,
+}
+
 /// A timed span: a pass, or a part of one.
 struct Entry {
     name: String,
@@ -217,8 +226,8 @@ pub struct PassTiming {
     segments: Vec<Segment>,
     /// Each counted pass's last `WINDOW` counters frames.
     counter_samples: Vec<CounterSamples>,
-    /// Each pass's last `WINDOW` times, in milliseconds.
-    samples: Vec<(String, VecDeque<f32>)>,
+    /// Each pass's last `WINDOW` times, while it still runs (`record`).
+    samples: Vec<PassSamples>,
     /// Each part's last `WINDOW` times, by (pass, part).
     part_samples: Vec<(String, String, VecDeque<f32>)>,
     /// `mark`'s pipeline, for the target format it was made for.
@@ -599,6 +608,10 @@ impl PassTiming {
             &mut self.samples,
             passes.iter().map(|(name, ms)| (name, Some(*ms))),
         );
+        // A pass's parts leave with it.
+        let samples = &self.samples;
+        self.part_samples
+            .retain(|(pass, ..)| samples.iter().any(|s| s.name == *pass));
         for (pass, list) in &parts {
             for (part, ms) in list {
                 let i = match self
@@ -721,8 +734,8 @@ impl PassTiming {
     pub fn medians(&self) -> Vec<(String, f32)> {
         self.samples
             .iter()
-            .filter(|s| !s.1.is_empty())
-            .map(|(name, v)| (name.clone(), median(v)))
+            .filter(|s| !s.times.is_empty())
+            .map(|s| (s.name.clone(), median(&s.times)))
             .collect()
     }
 
@@ -1139,9 +1152,11 @@ pub fn counted<'e>(
 /// Adds one timed frame's pass times to `samples`, each pass's window of its last `WINDOW`
 /// frames. Passes of one name in a frame (a program drawn over several render passes) count as
 /// one sample, their sum: as separate samples they shared one window, and its median was the
-/// time of neither. Unnamed and unstamped passes are left out.
+/// time of neither. Unnamed and unstamped passes are left out. A pass that `WINDOW` timed frames
+/// in a row have not run leaves (a menu's blur once the menu is closed): its last times would
+/// otherwise stay listed as if it still ran. One that runs every few frames keeps its window.
 fn record<'a>(
-    samples: &mut Vec<(String, VecDeque<f32>)>,
+    samples: &mut Vec<PassSamples>,
     frame: impl Iterator<Item = (&'a String, Option<f32>)>,
 ) {
     let mut sums: Vec<(&str, f32)> = Vec::new();
@@ -1154,20 +1169,26 @@ fn record<'a>(
             None => sums.push((name, ms)),
         }
     }
+    for s in samples.iter_mut() {
+        s.missed += 1;
+    }
     for (name, ms) in sums {
-        let i = match samples.iter().position(|s| s.0 == name) {
+        let i = match samples.iter().position(|s| s.name == name) {
             Some(i) => i,
             None => {
-                samples.push((name.to_owned(), VecDeque::new()));
+                samples.push(PassSamples {
+                    name: name.to_owned(),
+                    times: VecDeque::new(),
+                    missed: 0,
+                });
                 samples.len() - 1
             }
         };
-        let window = &mut samples[i].1;
-        if window.len() == WINDOW {
-            window.pop_front();
-        }
-        window.push_back(ms);
+        let pass = &mut samples[i];
+        pass.missed = 0;
+        window_push(&mut pass.times, ms);
     }
+    samples.retain(|s| s.missed < WINDOW);
 }
 
 /// Pass `i`'s beginning and end timestamps.
@@ -1256,11 +1277,11 @@ fn frame_span(
 #[cfg(test)]
 mod tests {
     use super::{
-        Counters, DetailSupport, FragmentUnit, PartsMode, PassCounters, PassTiming, compute_parts,
-        counted, counters_by_pass_json, detail_json, entry_times, frame_span, record,
+        Counters, DetailSupport, FragmentUnit, PartsMode, PassCounters, PassSamples, PassTiming,
+        WINDOW, compute_parts, counted, counters_by_pass_json, detail_json, entry_times,
+        frame_span, record,
     };
     use serde_json::json;
-    use std::collections::VecDeque;
 
     fn interleave(pairs: &[(f32, f32)]) -> Vec<u64> {
         let ns = |ms: f32| (ms * 1e6) as u64;
@@ -1278,13 +1299,49 @@ mod tests {
     fn passes_of_one_name_count_as_their_sum() {
         let names = ["terrain", "sky", "terrain", "", "water"].map(String::from);
         let times = [Some(1.0), Some(2.0), Some(3.0), Some(9.0), None];
-        let mut samples: Vec<(String, VecDeque<f32>)> = Vec::new();
+        let mut samples: Vec<PassSamples> = Vec::new();
         record(&mut samples, names.iter().zip(times));
         let got: Vec<(&str, Vec<f32>)> = samples
             .iter()
-            .map(|(n, w)| (n.as_str(), w.iter().copied().collect()))
+            .map(|s| (s.name.as_str(), s.times.iter().copied().collect()))
             .collect();
         assert_eq!(got, [("terrain", vec![4.0]), ("sky", vec![2.0])]);
+    }
+
+    fn listed(samples: &[PassSamples]) -> Vec<&str> {
+        samples.iter().map(|s| s.name.as_str()).collect()
+    }
+
+    #[test]
+    fn a_pass_that_stopped_leaves_after_a_window() {
+        // The loading screen's blur ran once, then only the world did.
+        let [blur, terrain] = ["menu blur", "terrain"].map(String::from);
+        let mut samples: Vec<PassSamples> = Vec::new();
+        record(
+            &mut samples,
+            [(&blur, Some(1.5)), (&terrain, Some(2.0))].into_iter(),
+        );
+        for _ in 1..WINDOW {
+            record(&mut samples, [(&terrain, Some(2.0))].into_iter());
+        }
+        assert_eq!(listed(&samples), ["menu blur", "terrain"]);
+        record(&mut samples, [(&terrain, Some(2.0))].into_iter());
+        assert_eq!(listed(&samples), ["terrain"]);
+    }
+
+    #[test]
+    fn a_pass_that_runs_every_other_frame_keeps_its_window() {
+        let [shadow, terrain] = ["shadow", "terrain"].map(String::from);
+        let mut samples: Vec<PassSamples> = Vec::new();
+        for frame in 0..4 * WINDOW {
+            let shadow = (frame % 2 == 0).then_some((&shadow, Some(1.0)));
+            record(
+                &mut samples,
+                shadow.into_iter().chain([(&terrain, Some(2.0))]),
+            );
+        }
+        assert_eq!(listed(&samples), ["shadow", "terrain"]);
+        assert_eq!(samples[0].times.len(), WINDOW);
     }
 
     #[test]
