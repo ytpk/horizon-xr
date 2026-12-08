@@ -1302,10 +1302,13 @@ pub const DEFS: &[Def] = &[
         default: "false",
         range: None,
     },
+    // Under foveation, multiview into the runtime's two-layer foveated swapchain: on, as measured
+    // on a Quest 3 (docs/quest-foveated-multiview.md); off, foveation draws the eyes in separate
+    // passes, 3 ms slower there. It does nothing while foveation is off.
     Def {
         key: "horizonFoveatedMultiview",
         kind: Kind::Bool,
-        default: "false",
+        default: "true",
         range: None,
     },
     // Multiview straight into a two-layer OpenXR swapchain without foveation: on, as measured

@@ -23,8 +23,10 @@ Open **Settings → Graphics** before starting the game:
 Fixed foveation is read when the XR instance/session is created: changing its
 saved level requires restarting the app, not just pressing Play. Existing
 `HORIZON_XR_FOVEATION` overrides still apply. A requested level can fall back if
-extensions, density maps or GPU support are absent. The historical runtime
-limitation in `visor-port.md` has not been verified as resolved on a headset.
+extensions, density maps or GPU support are absent. It works on a Quest 3, with the
+runtime reporting the level (`Fov=1..3` in its VrApi lines), unless something has set
+`debug.oculus.foveation.level` (Quest Games Optimizer sets it to 0, which turns foveation
+off for every app: [measurements](quest-foveated-multiview.md#foveation-measured-on-a-quest-3)).
 
 ## Actual single-pass multiview
 

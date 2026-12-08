@@ -58,14 +58,15 @@ terrain and far-detail tiles, so the world may briefly reload. The setting is sa
 Shader packs use normal transparent water even when the preference is enabled.
 Actual Quest FPS improvement still needs testing.
 
-## Experimental foveated multiview
+## Foveated multiview
 
-**Active foveation disables standard multiview.** To try both, enable Multiview and the
-separate **Experimental multiview + foveation** option in the room's graphics settings.
-Restart after selecting a foveation level. The experiment attempts direct rendering into
-a native two-layer OpenXR foveated swapchain, with per-eye fallback when unavailable.
-It is off by default and may use more memory. Actual Quest compatibility and FPS are
-unverified; see [details and device checks](docs/quest-foveated-multiview.md).
+Fixed foveation (LOW, MEDIUM or HIGH in the room's graphics settings, read at start) keeps
+multiview: **multiview + foveation** is on by default and draws both eyes straight into a
+native two-layer OpenXR foveated swapchain, with per-eye fallback when unavailable. Measured
+on a Quest 3 at 16 chunks and 120 Hz: 114 FPS with LOW against 106 without foveation, and
+nearly the same with MEDIUM; HIGH coarsens the lens edges for 116. If foveation changes
+nothing (the runtime reports `Fov=0`), Quest Games Optimizer may have forced it off through
+`debug.oculus.foveation.level`. See [details and measurements](docs/quest-foveated-multiview.md).
 
 ## Build the APK
 

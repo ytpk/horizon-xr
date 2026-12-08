@@ -1,18 +1,19 @@
-# Experimental native foveated multiview
+# Native foveated multiview
 
-`horizonFoveatedMultiview` is a saved VR boolean, off by default. It attempts real combined
-rendering; it does not merely remove the old compatibility guard or copy a full-rate
-stereo image into a foveated destination.
+`horizonFoveatedMultiview` is a saved VR boolean, on by default since it was measured on a
+Quest 3 ([below](#foveation-measured-on-a-quest-3)). It only acts while fixed foveation is
+on. It is real combined rendering; it does not merely remove the old compatibility guard or
+copy a full-rate stereo image into a foveated destination.
 
 ## Controls
 
-In the startup room, enable Multiview on the graphics page. In additional graphics options,
-select a foveation level, restart the app to activate it, and enable Experimental multiview +
-foveation. The normal and experimental multiview switches are also on VR Rendering pages.
+In the startup room, Multiview is on by default on the graphics page. In additional graphics
+options, select a foveation level and restart the app to activate it; multiview + foveation is
+on by default. The same switches are on the VR Rendering pages.
 
-The foveation tooltip and room description warn that active foveation disables standard
-multiview. The experimental option is an opt-in exception, subject to compatibility checks.
-With it off, behavior remains the existing per-eye foveated renderer.
+With multiview + foveation off, active foveation keeps the world out of standard multiview:
+the per-eye foveated renderer draws the eyes in separate passes, about 3 ms slower a frame on a
+Quest 3 at 16 chunks.
 
 ## Render path
 
@@ -96,6 +97,37 @@ are on by default since then. Not checked on a device yet: sleep/resume (the pro
 broadcast does not pause the app on this OS), menus and panels opened by the controllers,
 SpaceWarp and dynamic resolution with the native array.
 
+### Foveation measured on a Quest 3
+
+Same headset, world and fixed head pose, at 16 chunks and 120 Hz, eyes 1680x1760, the same
+evening: each run 15 s to settle, then 25 s of the runtime's VrApi lines. `Fov` is the level
+the runtime reports.
+
+| Foveation | Path | Fov | FPS (of 120) | App GPU ms |
+| --- | --- | ---: | ---: | ---: |
+| off | multiview, native array | 0 | 106.4 | 7.17 |
+| LOW | multiview, native foveated array | 1 | 114.0 | 6.63 |
+| MEDIUM | multiview, native foveated array | 2 | 113.8 | 6.64 |
+| HIGH | multiview, native foveated array | 3 | 116.1 | 6.54 |
+| off | separate eye passes | 0 | 82.4 | 9.19 |
+| HIGH | separate eye passes (multiview + foveation off) | 3 | 79.7 | 9.52 |
+
+- LOW gives nearly all of HIGH's gain. In a screenshot of HIGH, thin grass blades and leaf
+  textures at the lens edge show the coarser shading steps; the centre is unchanged.
+- At 12 chunks without foveation the frame holds 120 FPS with 5.29 ms of app GPU time,
+  the GPU clock down to 599 MHz.
+- Where the time goes at 16 chunks (`HORIZON_QUEST_EXPERIMENT`, which breaks the picture
+  on purpose): drawing a sixteenth of each eye (`scissor`) leaves 4.68 ms at 545 MHz, so
+  geometry is most of the frame; leaving out the cutout terrain (`nocutout`: grass, plants)
+  saves 1.6 ms. The visibility mask and merged block faces changed nothing measurable
+  (7.13 and 7.18 ms; with smooth lighting on, only 4% fewer indices merged).
+- **Quest Games Optimizer** had set `debug.oculus.foveation.level` and
+  `debug.oculus.foveation.dynamic` to 0, with its other `debug.oculus` properties (72 Hz,
+  1024x1073 eyes, CPU and GPU level 0). These system properties apply to every app until
+  they are cleared or the headset reboots: foveation was off whatever the app asked, the
+  VrApi lines said `Fov=0` and no level changed anything. Clear them (`adb shell setprop debug.oculus.foveation.level ''`,
+  the same for `.dynamic`) or reboot before measuring foveation.
+
 ## Validation limits
 
 Software Vulkan tests can verify eye separation and direct rendering into a supplied color
@@ -103,11 +135,12 @@ array, alongside the existing intermediate/copy path. They cannot validate Meta'
 images, OpenXR array swapchain acceptance, foveated render-pass compatibility or Quest FPS.
 Those require a real Quest and preferably Vulkan validation enabled.
 
-Device checks: both eyes and peripheral image quality, sleep/resume, switching the experiment
-off/on, menus, unsupported effects/shader fallback, screenshots, resolution changes and
-dynamic resolution, prolonged memory/thermal behavior, and comparison with ordinary FFR
-and ordinary multiview at identical resolution/refresh rate. Foveation level changes still
-require an app restart. No APK or headset benchmark is produced by the local checks.
+Checked on a Quest 3 (above): both eyes and the peripheral image at HIGH in screenshots, and
+the comparison with per-eye FFR and ordinary multiview at the same resolution and refresh
+rate. Still to check on a device: sleep/resume, switching the option off and on in a session,
+menus, unsupported effects and the shader fallback, resolution changes and dynamic resolution,
+prolonged memory and thermal behavior, and a Quest 3S. Foveation level changes still require
+an app restart.
 
 Completed locally: 359 input/settings/XR library tests, 3 multiview checks (shader
 validation, intermediate copy and direct external color-array rendering on Vulkan),
