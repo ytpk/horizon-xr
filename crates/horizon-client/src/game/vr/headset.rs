@@ -418,7 +418,12 @@ impl Game<'_> {
         } else {
             None
         };
-        let Some(aim) = self.headset_bow_aim().or(acting).or_else(headset::aim) else {
+        let Some(aim) = self
+            .headset_bow_aim()
+            .or(acting)
+            .or_else(|| self.headset_moving_look())
+            .or_else(headset::aim)
+        else {
             self.pad.headset.head_yaw = None;
             return;
         };
@@ -437,6 +442,32 @@ impl Game<'_> {
             self.pad.headset.head_yaw = Some(aim[0]);
         }
         headset::set_body_yaw(body);
+    }
+
+    /// `VRPlayer.doPermanentLookOverride`'s moving cases, which the aim otherwise leads:
+    /// sprint-jumping, gliding or swimming forward, the player faces where the free-move mode
+    /// steers from (the head, or the off controller in the controller modes) rather than where
+    /// the main controller points. Vanilla takes the sprint jump's push, the glide's course and
+    /// the swim's climb from the player's look, so without this they went where the right
+    /// controller pointed. Picking keeps the controller's ray (`headset_ray`). Room yaw and pitch.
+    fn headset_moving_look(&self) -> Option<[f32; 2]> {
+        let player = self.player.as_ref()?;
+        let settings = headset::settings();
+        if settings.seated() || self.riding.is_some() || self.pad_in_menu() {
+            return None;
+        }
+        // `jumping` is the tick's jump input (`LivingEntity.jumping`), an auto jump's too.
+        let sprint_jump = player.sprinting && player.jumping;
+        let swim_forward = player.swimming && headset::move_stick()[1] > 0.0;
+        if !(sprint_jump || swim_forward || player.fall_flying) {
+            return None;
+        }
+        match settings.free_move_mode(player.fall_flying) {
+            horizon_vivecraft::modes::FreeMove::Controller => {
+                headset::off_hand().map(|hand| headset::angles(hand.aim.1))
+            }
+            _ => headset::head(),
+        }
     }
 
     /// Where the camera faces in a headset, first person: the head's yaw and pitch in the
