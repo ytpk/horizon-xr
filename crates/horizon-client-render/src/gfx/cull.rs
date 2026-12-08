@@ -94,6 +94,27 @@ pub const TILED_MIN_SECTIONS: usize = 1600;
 const BIG: f32 = 0.25;
 /// Results read back at once, some frames late so the CPU never waits.
 const READBACKS: usize = 3;
+/// Recall stops after this many results in a row of at least `BLIND_TESTS` boxes saw none: a
+/// working GPU sees some in nearly every result (the drawn sections are retested in turn, and
+/// boxes around the eyes count as seen untested).
+const BLIND_RESULTS: u32 = 8;
+const BLIND_TESTS: usize = 64;
+/// Recall's boxes grow by this much per block of distance even with the eyes still (about
+/// 1.7 degrees), then by `RECALL_LEAD_FRAMES` frames of the eyes' last turn.
+pub const RECALL_BASE_MARGIN: f32 = 0.03;
+/// Frames from a test to its result's use: `READBACKS` and the frame that draws it.
+pub const RECALL_LEAD_FRAMES: f32 = 4.0;
+/// The camera moving more than this between frames (metres: 36 m/s at 120 Hz, a fast flight
+/// or an elytra) draws every section until it slows: the margin cannot follow that.
+pub const RECALL_MAX_MOVE: f64 = 0.3;
+
+/// Recall: the boxes' growth per block of distance when the eyes turned `turn` radians since
+/// the last frame (`Cull::set_margin`): the tangent of the angle they may turn before the
+/// result is used.
+pub fn recall_margin(turn: f32) -> f32 {
+    let lead = (turn.abs() * RECALL_LEAD_FRAMES).min(1.2);
+    RECALL_BASE_MARGIN + lead.tan()
+}
 const FREE: u8 = 0;
 const PENDING: u8 = 1;
 const MAPPED: u8 = 2;
@@ -115,7 +136,9 @@ struct Params {
     stamp: u32,
     big: f32,
     count: u32,
-    pad: u32,
+    /// How much a stereo pass's boxes grow per block of distance (`Cull::set_margin`); the
+    /// other passes' shader reads it as padding.
+    margin: f32,
     /// Each eye's view projection, which a stereo pass's boxes take (`recall`).
     eyes: [[[f32; 4]; 4]; 2],
 }
@@ -701,10 +724,14 @@ pub struct Cull {
     /// Culling from results read back alone, in one pass (a headset's stereo pass, where
     /// there is no indirect multi-draw for phase 2): the sections the last result did not
     /// see are left out and tested every frame, the others drawn and tested in turn. A
-    /// section that comes into sight is drawn when its result is back, a few frames late.
-    /// Not on a Quest yet: its Adreno draws nothing at all through a fragment shader that
-    /// writes a storage buffer, so no box is ever seen there (`multiview::occlusion_recall`).
+    /// section that comes into sight is drawn when its result is back, a few frames late, so
+    /// each box is tested grown by `margin`. A result that saw none of its boxes stops it for
+    /// the session (`begin`): an Adreno that ran no fragment of them hid most of the world.
     pub recall: bool,
+    /// How much a stereo pass's boxes grow per block of their distance (`set_margin`).
+    margin: f32,
+    /// Recall: results in a row that saw none of their boxes (`BLIND_RESULTS`).
+    blind: u32,
     /// Per resident slot: the frame of the last result read back for it (0: none).
     tested: Vec<u32>,
     depth_test: DepthTest,
@@ -1222,6 +1249,8 @@ impl Cull {
             stereo_pipeline: None,
             eyes: None,
             recall: false,
+            margin: 0.0,
+            blind: 0,
             tested: Vec::new(),
             params: buffer(
                 device,
@@ -1290,6 +1319,22 @@ impl Cull {
                 }
                 let share = indices as f32 / r.total.max(1) as f32;
                 self.hidden = ([hidden, results.len()], share);
+                // Results that see none of many boxes, again and again, come from a GPU that
+                // ran none of their fragments (an earlier Quest 3S system did): culling from
+                // them hides most of the world, so recall stops for the session.
+                if self.recall && results.len() >= BLIND_TESTS {
+                    self.blind = if hidden == results.len() {
+                        self.blind + 1
+                    } else {
+                        0
+                    };
+                    if self.blind >= BLIND_RESULTS {
+                        log::warn!(
+                            "Quest occlusion culling: {BLIND_RESULTS} results in a row saw none of                              their boxes; off for this session"
+                        );
+                        self.recall = false;
+                    }
+                }
                 for &slot in r.slots.iter().filter(|_| self.recall) {
                     let slot = slot as usize;
                     if slot >= self.tested.len() {
@@ -1376,6 +1421,13 @@ impl Cull {
     /// The eyes' view projections for a stereo pass's boxes (`recall`), or none.
     pub fn set_eyes(&mut self, eyes: Option<[glam::Mat4; 2]>) {
         self.eyes = eyes;
+    }
+
+    /// Recall: how much each stereo box grows per block of its distance from the eyes, so a
+    /// test sees a section a few frames before the section itself comes into sight (its result
+    /// is back that late): about the tangent of the angle the view may turn meanwhile.
+    pub fn set_margin(&mut self, margin: f32) {
+        self.margin = margin.max(0.0);
     }
 
     pub fn drawn(&mut self, index: usize, slot: u32, indices: u32, bounds: [[f32; 3]; 2]) {
@@ -1477,7 +1529,7 @@ impl Cull {
             stamp: self.stamp,
             big: BIG,
             count: self.test_data.len() as u32,
-            pad: 0,
+            margin: self.margin,
             eyes: self
                 .eyes
                 .unwrap_or([glam::Mat4::IDENTITY; 2])
@@ -1714,7 +1766,7 @@ fn stereo_source() -> String {
     let source = replaced(
         source,
         "    pad: u32,\n}",
-        "    pad: u32,\n    eyes: array<mat4x4<f32>, 2>,\n}",
+        "    margin: f32,\n    eyes: array<mat4x4<f32>, 2>,\n}",
     );
     // No instances: one draw of every box's 36 vertices. Adreno's multiview draws gave the
     // boxes nothing to cover when each was an instance (no fragment ran, on any of them).
@@ -1727,6 +1779,13 @@ fn stereo_source() -> String {
         source,
         "    let test = tests[t];\n",
         "    let test = tests[t];\n    var eye_view_proj = params.eyes[0];\n    if view == 1u { eye_view_proj = params.eyes[1]; }\n",
+    );
+    // Its result is back a few frames late: a box grows with its distance (`Cull::set_margin`)
+    // and by most of a block near the eyes, so a section is seen before it is in sight.
+    let source = replaced(
+        source,
+        "    let low = test.low.xyz;\n    let high = test.high.xyz;\n",
+        "    let centre = origin + (test.low.xyz + test.high.xyz) * 0.5;\n    let grow = vec3(max(0.75, length(centre) * params.margin));\n    let low = test.low.xyz - grow;\n    let high = test.high.xyz + grow;\n",
     );
     replaced(source, "globals.view_proj", "eye_view_proj")
 }
@@ -1743,6 +1802,31 @@ pub(super) fn occlusion_culling_requested(info: &wgpu::AdapterInfo, env: Option<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn recall_boxes_grow_by_the_turn_their_result_waits_for() {
+        let still = recall_margin(0.0);
+        assert!((still - RECALL_BASE_MARGIN).abs() < 1e-6);
+        // A degree a frame: the four frames before the result is used, about 4 degrees more.
+        let turning = recall_margin(1f32.to_radians());
+        assert!(
+            (turning - still - 4f32.to_radians().tan()).abs() < 1e-4,
+            "{turning}"
+        );
+        // A snap turn's growth stays finite; the box then covers the screen and counts as seen.
+        assert!(recall_margin(std::f32::consts::FRAC_PI_4).is_finite());
+    }
+
+    #[test]
+    fn the_stereo_boxes_grow_and_read_the_margin() {
+        let source = stereo_source();
+        assert!(source.contains("margin: f32,"), "the stereo parameters");
+        assert!(source.contains("params.margin"), "the boxes' growth");
+        assert!(
+            !source.contains("    pad: u32,"),
+            "the padding word is the margin"
+        );
+    }
 
     #[test]
     fn the_stereo_shader_validates_and_takes_the_view() {

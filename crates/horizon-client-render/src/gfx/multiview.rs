@@ -61,12 +61,21 @@ pub fn stereo_vis_mask() -> bool {
 }
 
 /// The stereo world pass leaves out the sections its last occlusion results did not see
-/// (`cull::Cull::recall`), with `HORIZON_QUEST_OCCLUSION=1` alone: on a Quest 3S the boxes'
-/// fragment shader, which writes its results to a storage buffer, draws nothing, so every
-/// section tested counts as hidden and most of the world goes missing.
+/// (`cull::Cull::recall`): the VR setting `horizonOcclusionCulling` (on), or
+/// `HORIZON_QUEST_OCCLUSION=1` or `0`. Read once. On a Quest 3 the boxes' fragment shader,
+/// which writes its results to a storage buffer, sees them, and the picture stays the same
+/// (docs/quest-occlusion.md); an earlier Quest 3S system drew none of them, every section
+/// counted as hidden and most of the world went missing, which `Cull::begin` now notices and
+/// answers by stopping.
 pub fn occlusion_recall() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("HORIZON_QUEST_OCCLUSION").as_deref() == Ok("1"))
+    *ON.get_or_init(
+        || match std::env::var("HORIZON_QUEST_OCCLUSION").as_deref() {
+            Ok("1") => true,
+            Ok("0") => false,
+            _ => horizon_client_input::headset::settings().bool("horizonOcclusionCulling"),
+        },
+    )
 }
 
 /// `HORIZON_QUEST_EXPERIMENT=a,b`: what the stereo world pass leaves out, for measuring which

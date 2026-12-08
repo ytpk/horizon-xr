@@ -152,7 +152,8 @@ fn table(preset: Preset) -> Option<Table> {
 /// into the runtime's two-layer images (+40% frames at 16 chunks on a Quest 3), the refresh rate
 /// that distance holds (120 FPS with 2 ms to spare there), the runtime's recommended eye size,
 /// and LOW fixed foveation kept in that pass: nearly all of HIGH's 0.6 ms, for lens edges that
-/// look nearly the same in a screenshot (read at the next start).
+/// look nearly the same in a screenshot (read at the next start), and occlusion culling (also
+/// read at the next start: up to 4 ms a frame less where the view is blocked).
 pub const QUEST_VR: &[(&str, &str)] = &[
     ("horizonMultiview", "true"),
     ("horizonNativeStereo", "true"),
@@ -162,6 +163,7 @@ pub const QUEST_VR: &[(&str, &str)] = &[
     ("horizonLeanCutout", "true"),
     ("horizonFoveation", "LOW"),
     ("horizonFoveatedMultiview", "true"),
+    ("horizonOcclusionCulling", "true"),
 ];
 
 /// Sets what `preset`'s table names, in vanilla's options and Horizon's own.

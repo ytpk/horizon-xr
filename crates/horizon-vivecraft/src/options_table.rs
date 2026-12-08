@@ -2085,6 +2085,15 @@ pub const OPTS: &[OptInfo] = &[
         lang: "horizon.vr.visibility_mask",
     },
     OptInfo {
+        key: "horizonOcclusionCulling",
+        name: "HORIZON_OCCLUSION_CULLING",
+        decimals: 0,
+        on: "options.on",
+        off: "options.off",
+        class: "",
+        lang: "horizon.vr.occlusion_culling",
+    },
+    OptInfo {
         key: "horizonMultiview",
         name: "HORIZON_MULTIVIEW",
         decimals: 0,

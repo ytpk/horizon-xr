@@ -304,7 +304,7 @@ settings and in `launch.txt` until that is done.
 
 `horizonVrProtocol` (AUTO, VISOR, VIVECRAFT), `visorHeightMode`, `visorBodyType`, `visorMovementMode`,
 `visorSwingSpeedThreshold` (3.0), `visorHandTracking`, `visorBodyTracking`, `visorInBlockVignette`,
-`horizonDynamicResolution`, `horizonVrProfile`, `horizonPinBigCores`, `horizonFlatDraws`, `horizonVrUploadMs`, `horizonVisibilityMask`, `horizonFoveation`, and the two preset buttons. They live in `vivecraft-client-config.json` with the others.
+`horizonDynamicResolution`, `horizonVrProfile`, `horizonPinBigCores`, `horizonFlatDraws`, `horizonVrUploadMs`, `horizonVisibilityMask`, `horizonFoveation`, `horizonOcclusionCulling` (on, [occlusion](quest-occlusion.md)), and the two preset buttons. They live in `vivecraft-client-config.json` with the others.
 
 Round 4 added (Visor's names in VR Settings): `visorProfile` (which look the file was brought to; 1 is Visor's), `visorHeightAdjustment`,
 `visorHeightUnits`, `visorHeightAuto`, `visorSneakThreshold` (0.85), `visorCrawlThreshold` (0.7), `visorJumpThreshold` (1.05),

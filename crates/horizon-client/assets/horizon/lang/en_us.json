@@ -2079,6 +2079,8 @@
   "horizon.vr.flat_draws": "Flat Terrain Draws",
   "horizon.vr.upload_ms": "Chunk Upload Time (ms)",
   "horizon.vr.visibility_mask": "Visibility Mask",
+  "horizon.vr.occlusion_culling": "Occlusion Culling (restart)",
+  "horizon.vr.occlusion_culling.tooltip": "Quest: the world pass leaves out the chunk sections hidden behind others, from the GPU's own tests a few frames back; each test box grows with how fast the head turns, so a section that comes into sight is drawn in time. Up to 4 ms a frame less on a Quest 3 where the view is blocked. Turn it off if terrain edges flicker when you turn your head. Applies after a restart.",
   "horizon.vr.foveation": "Foveation (restart)",
   "vivecraft.options.horizonfoveation.off": "Off",
   "vivecraft.options.horizonfoveation.low": "Low",

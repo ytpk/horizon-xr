@@ -2507,6 +2507,9 @@ pub struct Renderer {
     eye_mask: Option<vis_mask::EyeMask>,
     /// Both eyes' hidden areas for the stereo world pass, which draws each in its own layer.
     stereo_mask: Option<[vis_mask::EyeMask; 2]>,
+    /// The last stereo frame's view direction and camera, for recall culling's margin and its
+    /// pause on fast moves (`recall_motion`).
+    recall_view: Option<(Vec3, DVec3)>,
     vis_mask: Option<vis_mask::VisMask>,
     /// The depth buffer of the headset's other image size (eyes or panel),
     /// kept while frames alternate between them.
@@ -5807,6 +5810,7 @@ impl Renderer {
             headset_cull: None,
             eye_mask: None,
             stereo_mask: None,
+            recall_view: None,
             vis_mask: None,
             headset_depth: None,
             surface_unconfigured: false,
@@ -10250,6 +10254,12 @@ impl Renderer {
         // as one list of indirect draws over the section arena.
         self.draws.clear();
         self.draw_pages.clear();
+        // Recall's results are used a few frames after their tests: the eyes' turn since the
+        // last frame sizes the boxes' margin, and a move faster than it can follow (a fast
+        // flight) draws every section this frame.
+        let recall_turn =
+            quest_render::recall_motion(&mut self.recall_view, self.stereo_views, frame.camera);
+        let recall_steady = recall_turn.is_none_or(|(_, moved)| moved < cull::RECALL_MAX_MOVE);
         // Occlusion culling leaves the sections its last result did not see
         // to phase 2, after the others, with instance counts of 0. Whether
         // the frame has draws enough goes by the last one's.
@@ -10263,7 +10273,7 @@ impl Renderer {
                     // Two phases need a second pass and indirect draws; a stereo pass culls
                     // from read back results alone (`Cull::recall`), and only it does.
                     && if c.recall {
-                        self.stereo_views.is_some()
+                        self.stereo_views.is_some() && recall_steady
                     } else {
                         self.stereo_views.is_none() && self.multi_draw
                     }
@@ -11645,6 +11655,9 @@ impl Renderer {
                     .filter(|_| cull_recall)
                     .map(|eyes| eyes.map(|eye| eye.view_proj(Mat4::IDENTITY))),
             );
+            cull.set_margin(cull::recall_margin(
+                recall_turn.map_or(0.0, |(turn, _)| turn),
+            ));
             cull.upload(
                 &self.device,
                 &mut self.uploads,

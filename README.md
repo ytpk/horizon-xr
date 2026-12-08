@@ -64,8 +64,9 @@ On the headset, **Options → Video Settings → General → Horizon Preset** of
 first. It sets the game's options for the Quest's GPU: 12 chunks of render distance, 6 of
 simulation distance, fast clouds, fewer particles, no entity shadows, mipmaps, fast leaves,
 no FXAA and the world at full resolution. It also sets the VR settings: multiview straight
-into the native stereo swapchain, 120 Hz, the runtime's recommended eye size, and LOW fixed
-foveation with multiview + foveation (foveation takes effect at the next start). Measured on
+into the native stereo swapchain, 120 Hz, the runtime's recommended eye size, LOW fixed
+foveation with multiview + foveation, and occlusion culling (both take effect at the next
+start; [occlusion](docs/quest-occlusion.md)). Measured on
 a Quest 3, 12 chunks hold 120 FPS with about 2 ms to spare. Changing any option afterwards
 makes the preset Custom; the VR settings keep what was set.
 

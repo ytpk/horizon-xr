@@ -784,6 +784,30 @@ impl Renderer {
     }
 }
 
+/// The angle (radians) the stereo eyes turned and the metres the camera moved since the last
+/// stereo frame, for recall culling (`cull::recall_margin`, `cull::RECALL_MAX_MOVE`); `None` for
+/// a frame that is not stereo (`eyes`), and the first one after it. `last` keeps this frame's.
+pub(super) fn recall_motion(
+    last: &mut Option<(glam::Vec3, glam::DVec3)>,
+    eyes: Option<[super::view::View; 2]>,
+    camera: glam::DVec3,
+) -> Option<(f32, f64)> {
+    let Some(eyes) = eyes else {
+        *last = None;
+        return None;
+    };
+    let forward = eyes[0]
+        .view
+        .inverse()
+        .transform_vector3(glam::Vec3::NEG_Z)
+        .normalize_or_zero();
+    let (was, at) = last.replace((forward, camera))?;
+    Some((
+        was.dot(forward).clamp(-1.0, 1.0).acos(),
+        (camera - at).length(),
+    ))
+}
+
 /// Whether to ask the runtime for the two-layer swapchain the multiview pass draws straight
 /// into, so no layer is copied to an eye's image: under foveation when the device can take its
 /// density maps (`horizonFoveatedMultiview` is checked with the pass's other conditions,

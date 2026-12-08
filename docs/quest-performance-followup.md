@@ -63,10 +63,11 @@ renderer instead of retrying a large allocation every frame.
 
 Depth-based GPU occlusion/GPU-driven section culling is not reused from one eye
 for the stereo pass: that could hide geometry seen by the other eye. Multiview
-uses the existing conservative CPU lists and cave/union-frustum culling instead.
-The mono paths keep their existing GPU culling. The optional hidden-area mask is
-currently not applied in multiview: extra invisible corner pixels are rendered.
-These tradeoffs can outweigh reduced CPU submissions in some scenes.
+culls from its own occlusion tests instead, read back a few frames later, each
+eye's box tested in its layer ([occlusion](quest-occlusion.md), on by default),
+after the conservative CPU lists and cave/union-frustum culling. The mono paths
+keep their existing GPU culling. The optional hidden-area mask is drawn in each
+layer of the multiview pass too (`HORIZON_QUEST_STEREO_VISMASK=0` leaves it out).
 
 HUD, keyboard and world overlay panels now share one command buffer with the
 runtime-layout transitions. Their uploads remain ordered before their draws.
