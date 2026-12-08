@@ -13,7 +13,7 @@ use jni_sys::{
     JNI_VERSION_10,
 };
 use std::ffi::{c_char, c_void, CStr, CString};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 type CreateVm = unsafe extern "system" fn(*mut *mut JavaVM, *mut *mut c_void, *mut c_void) -> jint;
@@ -135,11 +135,13 @@ fn stack_size(options: &[String]) -> usize {
         .max(1 << 20)
 }
 
-fn run(plan: Plan) -> Result<i32, String> {
-    let libjvm = libjvm()?;
+/// `JNI_CreateJavaVM` of the `libjvm.so` at `libjvm`, loaded with its symbols global (as the
+/// JDK launcher loads it, so the VM's own libraries find them).
+#[cfg(unix)]
+fn load_create_vm(libjvm: &Path) -> Result<CreateVm, String> {
     let path = CString::new(libjvm.to_string_lossy().as_bytes()).map_err(|e| e.to_string())?;
     // SAFETY: loading the JVM; its entry point has the JNI invocation signature.
-    let create: CreateVm = unsafe {
+    unsafe {
         let handle = libc::dlopen(path.as_ptr(), libc::RTLD_NOW | libc::RTLD_GLOBAL);
         if handle.is_null() {
             let why = CStr::from_ptr(libc::dlerror())
@@ -151,8 +153,22 @@ fn run(plan: Plan) -> Result<i32, String> {
         if symbol.is_null() {
             return Err("libjvm has no JNI_CreateJavaVM".into());
         }
-        std::mem::transmute::<*mut c_void, CreateVm>(symbol)
-    };
+        Ok(std::mem::transmute::<*mut c_void, CreateVm>(symbol))
+    }
+}
+
+/// The launcher is for Android (and runs on Linux): elsewhere it builds, so the workspace does,
+/// and says why it cannot start a VM.
+#[cfg(not(unix))]
+fn load_create_vm(libjvm: &Path) -> Result<CreateVm, String> {
+    Err(format!(
+        "{}: horizon-jvm loads libjvm.so on Unix-like systems only",
+        libjvm.display()
+    ))
+}
+
+fn run(plan: Plan) -> Result<i32, String> {
+    let create = load_create_vm(&libjvm()?)?;
     let mut options = plan.options.clone();
     if let Some(jar) = &plan.jar {
         options.push(format!("-Djava.class.path={jar}"));
