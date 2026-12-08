@@ -212,28 +212,6 @@ mod android_tests {
     }
 }
 
-/// Android has no clipboard arboard reaches (it would need the activity's Java
-/// `ClipboardManager`): text copied in the game is pasted in the game.
-#[cfg(target_os = "android")]
-mod arboard {
-    pub struct Clipboard;
-    pub enum Error {
-        ContentNotAvailable,
-        Unavailable,
-    }
-    impl Clipboard {
-        pub fn new() -> Result<Self, Error> {
-            Err(Error::Unavailable)
-        }
-        pub fn get_text(&mut self) -> Result<String, Error> {
-            Err(Error::ContentNotAvailable)
-        }
-        pub fn set_text(&mut self, _: String) -> Result<(), Error> {
-            Err(Error::Unavailable)
-        }
-    }
-}
-
 /// A clipboard in memory.
 #[derive(Default, Debug)]
 pub struct MemoryClipboard(pub String);

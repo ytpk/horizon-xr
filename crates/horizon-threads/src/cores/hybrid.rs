@@ -204,7 +204,7 @@ mod tests {
             if allowed.len() < 2 {
                 return;
             }
-            let invalid = libc::CPU_SETSIZE as usize - 1;
+            let invalid = super::super::CPU_SETSIZE - 1;
             if allowed.contains(&invalid) || super::super::set_affinity(&[invalid]).is_ok() {
                 return;
             }
