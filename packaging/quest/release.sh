@@ -53,6 +53,7 @@ else
     sign_in="Prismarine-compatible Live ($prismarine_id)"
 fi
 echo "Sign-in: $sign_in"
+[ "${NO_JRE:-0}" != 1 ] || die "NO_JRE=1 builds an APK that cannot prepare the game on the headset: not a release"
 
 version=$(sed -n 's/.*android:versionName="\([^"]*\)".*/\1/p' "$here/AndroidManifest.xml" | head -n 1)
 [ -n "$version" ] || die "no versionName in AndroidManifest.xml"
@@ -104,10 +105,16 @@ step "Building the exporter bundle"
 # Always rebuilt: an old $out/assets/horizon-bundle.zip lacks exporters added since, and the
 # headset's prepare then fails. compile-exporters is cached by its sources' key, so it is quick.
 OUT=$out "$here/build_bundle.sh" || die "exporter bundle (needs the pinned jars imported: horizon-prepare --prepare)"
-[ -f "$out/assets/horizon-jre.zip" ] || OUT=$out "$here/build_jre.sh" || die "Java runtime"
+# Kept when build_jre.sh's recipe (its pins) and NDK built that very zip, rebuilt otherwise: an
+# old zip would ship another OpenJDK than the one the notices name.
+OUT=$out "$here/build_jre.sh" || die "Java runtime"
+runtime="Java runtime: OpenJDK $(unzip -p "$out/assets/horizon-jre.zip" release | sed -n 's/^JAVA_VERSION="\(.*\)"$/\1/p'), $(sha256sum "$out/assets/horizon-jre.zip" | cut -d' ' -f1)"
+echo "$runtime"
 
 step "Building the APK"
 log=$dist/$name.build.log
+# The runtime it carries heads the log kept beside the APK.
+echo "$runtime" >"$log"
 # Prismarine: leave the variable unset so horizon-account builds in its own default. NO_MSA:
 # an empty value disables sign-in. Custom: the ID is baked in.
 build() {
@@ -117,7 +124,7 @@ build() {
         HORIZON_MSA_CLIENT_ID=$client_id OUT=$out "$here/build_apk.sh"
     fi
 }
-if ! build 2>&1 | tee "$log"; then
+if ! build 2>&1 | tee -a "$log"; then
     die "APK build, see $log"
 fi
 

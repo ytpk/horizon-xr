@@ -346,29 +346,30 @@ The Meta Quest build bundles the [OpenXR loader](https://github.com/KhronosGroup
 ## OpenJDK 25 (the Java runtime inside the Quest APK)
 
 The Quest APK bundles a Java runtime (`assets/horizon-jre.zip`, built by `packaging/quest/build_jre.sh`) that runs the
-Minecraft game files on the headset. It is OpenJDK 25.0.5, built for Android by the
-[Termux](https://github.com/termux/termux-packages) project (package `openjdk-25_25.0.5-1_aarch64.deb`; URL and SHA-256 in
+Minecraft game files on the headset. It is OpenJDK 25.0.5.1, built for Android by the
+[Termux](https://github.com/termux/termux-packages) project (package `openjdk-25_25.0.5.1_aarch64.deb`; URL and SHA-256 in
 `build_jre.sh`), with the module set cut down by `jlink`. Horizon changes nothing in OpenJDK itself.
 OpenJDK is licensed under the GNU General Public License version 2 with the Classpath Exception. The license texts
 (`LICENSE`, `ASSEMBLY_EXCEPTION`, `ADDITIONAL_LICENSE_INFO`) are in the runtime image under `legal/`.
 
 Source offer: the corresponding source is the OpenJDK 25 source, <https://github.com/openjdk/jdk25u> (tag
-`jdk-25.0.5-ga`, please check the exact tag name), with the Android patches and build recipe of Termux:
-<https://github.com/termux/termux-packages/tree/master/packages/openjdk-25>. If those links stop working, ask in
-this repository's issues and the source will be provided.
+`jdk-25.0.5.1-ga`, commit `d748fac9683a`), with the Android patches and build recipe of Termux at the commit that
+built this package: <https://github.com/termux/termux-packages/tree/1aff0f705e7af17636f90fba33b0e30d6f1acd50/packages/openjdk-25>.
+If those links stop working, ask in this repository's issues and the source will be provided.
 
 ## Termux zlib and libandroid-spawn
 
 The runtime image also holds two libraries from Termux packages (versions and SHA-256 in `build_jre.sh`):
 `libz.so.1` from `zlib_1.4` (the zlib license) and `libandroid-spawn.so` from `libandroid-spawn_0.3`
-(Copyright (C) 2017 The Android Open Source Project; a BSD-style license, its text is in the package at
-`share/doc/libandroid-spawn/LICENSE`; the exact BSD variant: to verify).
+(Copyright (C) 2017 The Android Open Source Project; the BSD-2-Clause license). Their license texts are in the
+runtime image, at `legal/zlib/copyright` and `legal/libandroid-spawn/LICENSE`.
 
 ## LLVM libc++ (`libc++_shared.so`)
 
-`libc++_shared.so` from the Android NDK (r30 beta/`30.0.16248370`) is placed in the runtime image, and in the APK's `lib/` when the
-native library needs it. libc++ is licensed under Apache-2.0 with LLVM exceptions
-(<https://libcxx.llvm.org/>).
+`libc++_shared.so` from the Android NDK the build uses (the README installs r29, `29.0.14206865`; 0.1.0 was built with
+r30, `30.0.16248370`) is placed in the runtime image, and in the APK's `lib/` when the native library needs it.
+libc++ is licensed under Apache-2.0 with LLVM exceptions (<https://libcxx.llvm.org/>); the NDK's LLVM notice, which
+holds that license text, is in the runtime image at `legal/libc++/NOTICE`.
 
 ## qrcodegen
 
