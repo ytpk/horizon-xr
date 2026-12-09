@@ -1422,28 +1422,35 @@ impl Session {
             held("questBindMenu") || controls.menu
         };
         let menu_pressed = menu_button && !self.menu_button;
+        // A vanilla action presses the pad button it sits on by default (`vr_bindings::pad_button`).
+        let on_pad = horizon_client_input::vr_bindings::pad_button;
         for (held, button) in [
             // B jumps in play (`GameActionJump`); the room's own jump joins through the trackers.
-            (!menu && held("questBindJump"), Button::South),
-            (!menu && held("questBindInventory"), Button::North),
-            (!menu && held("questBindDrop"), Button::East),
-            (!menu && held("questBindSwap"), Button::West),
-            (!menu && held("questBindChat"), Button::DPadRight),
+            (!menu && held("questBindJump"), on_pad("key.jump")),
+            (!menu && held("questBindInventory"), on_pad("key.inventory")),
+            (!menu && held("questBindDrop"), on_pad("key.drop")),
+            (!menu && held("questBindSwap"), on_pad("key.swapOffhand")),
+            (!menu && held("questBindChat"), on_pad("key.chat")),
             // Y or Menu closes a screen; in play they open the game menu (below).
-            (menu && menu_pressed, Button::Start),
+            (menu && menu_pressed, Some(Button::Start)),
             // The grips page the hotbar in menus; in play they are the hotbar wheels.
-            (menu && controls.grips[off] > 0.6, Button::LeftBumper),
-            (menu && controls.grips[main] > 0.6, Button::RightBumper),
+            (menu && controls.grips[off] > 0.6, Some(Button::LeftBumper)),
+            (
+                menu && controls.grips[main] > 0.6,
+                Some(Button::RightBumper),
+            ),
             (
                 !menu
                     && (held("questBindSprint")
                         || (settings.bool("autoSprint")
                             && tilt > settings.float("autoSprintThreshold"))),
-                Button::LeftStick,
+                on_pad("key.sprint"),
             ),
-            (!menu && held("questBindSneak"), Button::RightStick),
+            (!menu && held("questBindSneak"), on_pad("key.sneak")),
         ] {
-            pad.set(button, held);
+            if let Some(button) = button {
+                pad.set(button, held);
+            }
         }
         self.menu_button = menu_button;
         if !menu && menu_pressed {
