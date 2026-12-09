@@ -21,6 +21,9 @@ pub const VISOR_BODY_TYPE: &[&str] = &["HANDS_ONLY", "FULL_BODY"];
 pub const VR_PROFILE: &[&str] = &["OFF", "LOG", "OVERLAY"];
 /// Horizon only: fixed foveation through XR_FB_foveation and a fragment density map (needs the runtime's four extensions and the GPU's VK_EXT_fragment_density_map); read at start, off
 pub const VR_FOVEATION: &[&str] = &["OFF", "LOW", "MEDIUM", "HIGH"];
+/// Horizon only: the CPU and GPU levels asked of the runtime (XR_EXT_performance_settings'
+/// `PerfSettingsLevelEXT`, `BOOST` left out: the runtime grants it for short stretches only).
+pub const VR_PERFORMANCE_LEVEL: &[&str] = &["SUSTAINED_HIGH", "SUSTAINED_LOW", "POWER_SAVINGS"];
 pub const DATA_SOURCE: &[&str] = &["REALTIME", "LOCAL", "SERVER"];
 pub const FREE_MOVE: &[&str] = &["CONTROLLER", "HMD", "RUN_IN_PLACE", "ROOM", "WAIST", "AUTO"];
 pub const VISOR_HEIGHT_ADJUSTMENT: &[&str] = &["CAMERA_OFFSET", "WORLD_SCALE"];
@@ -1671,6 +1674,15 @@ pub const DEFS: &[Def] = &[
         key: "horizonFoveation",
         kind: Kind::Enum(VR_FOVEATION),
         default: "OFF",
+        range: None,
+    },
+    // Horizon only: the CPU and GPU clock levels the headset keeps (sustained high, what a
+    // two-pass renderer needs, as before the setting existed; lower ones for a longer battery),
+    // asked again as soon as it changes; `HORIZON_XR_PERF` in launch.txt wins.
+    Def {
+        key: "horizonPerformanceLevel",
+        kind: Kind::Enum(VR_PERFORMANCE_LEVEL),
+        default: "SUSTAINED_HIGH",
         range: None,
     },
     // Horizon only: the vanilla tutorial's toasts and the boarding message, which name keyboard

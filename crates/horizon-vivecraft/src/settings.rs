@@ -16,7 +16,7 @@ const LEGACY_FILE: &str = "horizon-vr.txt";
 #[path = "settings_table.rs"]
 mod table;
 
-pub use table::DEFS;
+pub use table::{DEFS, VR_PERFORMANCE_LEVEL};
 
 /// What a setting holds.
 #[derive(Clone, Copy, Debug, PartialEq)]

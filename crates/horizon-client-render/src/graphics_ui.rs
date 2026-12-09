@@ -2707,7 +2707,7 @@ mod tests {
         // No preset sets it.
         for on in [false, true] {
             s.horizon.translucent_batching = on;
-            for preset in Preset::HEADSET {
+            for preset in Preset::EVERY {
                 crate::graphics::apply_preset(preset, &mut s);
                 assert_eq!(s.horizon.translucent_batching, on, "{preset:?}");
             }

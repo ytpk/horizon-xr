@@ -250,6 +250,9 @@ pub struct Settings {
     /// A VR headset's settings: Vivecraft's table (`vivecraft-client-config.json`). Shared with
     /// the headset's side; an edit clones it (`Arc::make_mut`).
     pub vr: std::sync::Arc<horizon_client_input::headset::VrSettings>,
+    /// The VR settings the game started with, which the headset's session and the renderer read
+    /// once (the eyes' size, the foveation, the passes): what a restart is measured from.
+    pub startup_vr: std::sync::Arc<horizon_client_input::headset::VrSettings>,
     /// Horizon's optional extras (`horizon-extras.txt`), all off by default.
     pub extras: crate::extras::Extras,
     /// The Horizon mods turned on (`horizon-mods.txt`), all off by default.
@@ -345,6 +348,7 @@ impl Default for Settings {
             fullbright_held: false,
             controller: Default::default(),
             vr: std::sync::Arc::new(horizon_client_input::headset::VrSettings::horizon()),
+            startup_vr: std::sync::Arc::new(horizon_client_input::headset::VrSettings::horizon()),
             extras: Default::default(),
             mods: Default::default(),
             shader_packs: Vec::new(),
@@ -484,6 +488,7 @@ impl Settings {
         // Options.load: the backend asked for at startup, what a restart is measured from.
         Self {
             startup_api: settings.horizon.api,
+            startup_vr: settings.vr.clone(),
             ..settings
         }
     }
@@ -606,6 +611,7 @@ impl Settings {
             fullbright_held: false,
             controller: Default::default(),
             vr: std::sync::Arc::new(horizon_client_input::headset::VrSettings::horizon()),
+            startup_vr: std::sync::Arc::new(horizon_client_input::headset::VrSettings::horizon()),
             extras: Default::default(),
             mods: Default::default(),
             shader_packs: Vec::new(),
@@ -797,6 +803,7 @@ impl Settings {
             horizon,
             controller: self.controller.clone(),
             vr: self.vr.clone(),
+            startup_vr: self.startup_vr.clone(),
             extras: self.extras.clone(),
             mods: self.mods.clone(),
             video_modes: self.video_modes.clone(),

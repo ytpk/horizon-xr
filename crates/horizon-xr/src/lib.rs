@@ -132,9 +132,11 @@ struct Session {
     /// The last frame's predicted display time, for the HUD's glide.
     last_time: Option<xr::Time>,
     /// The refresh rate and performance levels were asked for (once running:
-    /// asked before, Quest keeps the system's 120 Hz), and the rate asked.
+    /// asked before, Quest keeps the system's 120 Hz), and the rate and the
+    /// CPU and GPU level asked (`None` without XR_EXT_performance_settings).
     tuned: bool,
     rate: Option<f32>,
+    perf: Option<xr::sys::PerfSettingsLevelEXT>,
     spacewarp: spacewarp::SpaceWarp,
     /// Snap and smooth turning, after `MCVR.processBindings`.
     turning: Turning,
@@ -540,6 +542,7 @@ impl Quest {
             last_time: None,
             tuned: false,
             rate: None,
+            perf: None,
             spacewarp: spacewarp::SpaceWarp::new(&self.instance, self.system, &formats),
             turning: Turning::default(),
             hidden: None,
@@ -599,19 +602,38 @@ impl Session {
     }
 
     /// Asks for the display rate Horizon is made to keep up with, and for
-    /// sustained high CPU and GPU clocks (the system otherwise picks levels
-    /// that leave a two-pass renderer short). Both are optional extensions.
+    /// the CPU and GPU clock levels (sustained high unless the player picked
+    /// lower ones for the battery: the system otherwise picks levels that leave
+    /// a two-pass renderer short). Both are optional extensions.
     fn tune(&mut self, instance: &xr::Instance) {
         self.tuned = true;
         self.ask_refresh_rate(instance);
-        let session = &self.session;
-        let Some(perf) = instance.exts().ext_performance_settings else {
+        if instance.exts().ext_performance_settings.is_none() {
             log::info!(
                 "Horizon XR: XR_EXT_performance_settings is not offered; the system picks the CPU and GPU levels"
             );
             return;
+        }
+        self.ask_performance_level(instance);
+    }
+
+    /// The CPU and GPU levels: `HORIZON_XR_PERF`, else the setting `horizonPerformanceLevel`,
+    /// asked again whenever the wanted one changes (a preset or the setting, while playing).
+    fn ask_performance_level(&mut self, instance: &xr::Instance) {
+        let Some(perf) = instance.exts().ext_performance_settings else {
+            return;
         };
-        let level = platform::perf_level(std::env::var("HORIZON_XR_PERF").ok().as_deref());
+        let wanted = std::env::var("HORIZON_XR_PERF").ok().unwrap_or_else(|| {
+            input::settings()
+                .enum_name("horizonPerformanceLevel")
+                .to_owned()
+        });
+        let level = platform::perf_level(Some(wanted.as_str()));
+        if self.perf == Some(level) {
+            return;
+        }
+        self.perf = Some(level);
+        let session = &self.session;
         let mut failed = false;
         for domain in [
             xr::sys::PerfSettingsDomainEXT::CPU,
@@ -1806,6 +1828,7 @@ impl Headset for Quest {
             s.tune(&self.instance);
         } else if s.running {
             s.ask_refresh_rate(&self.instance);
+            s.ask_performance_level(&self.instance);
         }
         if !s.running {
             input::set_active(false);

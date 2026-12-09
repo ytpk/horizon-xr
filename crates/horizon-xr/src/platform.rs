@@ -31,7 +31,8 @@ pub fn rate_report(rates: &[f32], current: Option<f32>, wanted: f32) -> String {
     )
 }
 
-/// `HORIZON_XR_PERF`: `low`, `sustained_low`, `sustained_high` (the default) or `boost`.
+/// `HORIZON_XR_PERF`, or the setting `horizonPerformanceLevel`: `low` (`power_savings`),
+/// `sustained_low`, `sustained_high` (the default) or `boost`.
 pub fn perf_level(text: Option<&str>) -> xr::sys::PerfSettingsLevelEXT {
     use xr::sys::PerfSettingsLevelEXT as L;
     match text.map(|t| t.trim().to_ascii_lowercase()).as_deref() {
@@ -71,5 +72,18 @@ mod tests {
         assert_eq!(perf_level(Some("BOOST")), L::BOOST);
         assert_eq!(perf_level(Some("sustained_low")), L::SUSTAINED_LOW);
         assert_eq!(perf_level(Some("nonsense")), L::SUSTAINED_HIGH);
+    }
+
+    #[test]
+    fn every_value_of_the_performance_setting_is_a_level() {
+        use xr::sys::PerfSettingsLevelEXT as L;
+        let levels: Vec<_> = horizon_vivecraft::settings::VR_PERFORMANCE_LEVEL
+            .iter()
+            .map(|name| perf_level(Some(name)))
+            .collect();
+        assert_eq!(
+            levels,
+            [L::SUSTAINED_HIGH, L::SUSTAINED_LOW, L::POWER_SAVINGS]
+        );
     }
 }

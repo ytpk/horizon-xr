@@ -96,9 +96,17 @@ pub enum Preset {
     Balanced,
     Quality,
     Ultra,
-    /// A Meta Quest 3 or 3S, as measured on a Quest 3: also sets the VR settings that keep its
-    /// frame rate (`preset::table`, `preset::QUEST_VR`). Offered on a headset only.
+    /// A Meta Quest 3 or 3S, balanced, as measured on a Quest 3: also sets the VR settings that
+    /// keep its frame rate, 90 Hz (`preset::table`, `preset::vr_table`). Offered on a headset only,
+    /// as the three below.
     Quest,
+    /// The Quest's battery saver: 72 Hz, fewer pixels, high foveation, a shorter distance and
+    /// lower CPU and GPU clocks.
+    QuestBattery,
+    /// The Quest's smoothest: 120 Hz, fewer pixels, high foveation and a shorter distance.
+    QuestFast,
+    /// The Quest's sharpest: 72 Hz with more pixels than the panel's and more of the world.
+    QuestQuality,
     #[default]
     Custom,
 }
@@ -111,9 +119,22 @@ impl Preset {
         Preset::Ultra,
         Preset::Custom,
     ];
-    /// The presets a headset offers: the Quest's first, then the others.
-    pub const HEADSET: [Preset; 7] = [
+    /// The presets a headset offers: the Quest's profiles, each of which also sets the refresh
+    /// rate, the eyes' resolution, the foveation and the CPU and GPU levels (the desktop's set
+    /// none of those, so in a headset they left the last profile's), then Custom.
+    pub const HEADSET: [Preset; 5] = [
         Preset::Quest,
+        Preset::QuestBattery,
+        Preset::QuestFast,
+        Preset::QuestQuality,
+        Preset::Custom,
+    ];
+    /// Every preset, for reading a saved one back and for the tests.
+    pub const EVERY: [Preset; 10] = [
+        Preset::Quest,
+        Preset::QuestBattery,
+        Preset::QuestFast,
+        Preset::QuestQuality,
         Preset::FullPerformance,
         Preset::Performance,
         Preset::Balanced,
@@ -137,6 +158,9 @@ impl Preset {
             Preset::Quality => "quality",
             Preset::Ultra => "ultra",
             Preset::Quest => "quest",
+            Preset::QuestBattery => "quest_battery",
+            Preset::QuestFast => "quest_fast",
+            Preset::QuestQuality => "quest_quality",
             Preset::Custom => "custom",
         }
     }
@@ -147,12 +171,15 @@ impl Preset {
             Preset::Balanced => "Balanced",
             Preset::Quality => "Quality",
             Preset::Ultra => "Ultra",
-            Preset::Quest => "Quest 3/3S",
+            Preset::Quest => "Balanced (90 Hz)",
+            Preset::QuestBattery => "Battery Saver (72 Hz)",
+            Preset::QuestFast => "Smoothness (120 Hz)",
+            Preset::QuestQuality => "Quality (72 Hz)",
             Preset::Custom => "Custom",
         }
     }
     fn parse(s: &str) -> Self {
-        Self::HEADSET
+        Self::EVERY
             .into_iter()
             .find(|p| p.name() == s)
             .unwrap_or_default()
@@ -1442,7 +1469,7 @@ impl Graphics {
 
 #[path = "graphics_preset.rs"]
 mod preset;
-pub use preset::apply_preset;
+pub use preset::{QuestSummary, apply_preset, quest_summary, restart_pending};
 
 #[cfg(test)]
 mod tests {
@@ -1967,7 +1994,7 @@ mod tests {
     #[test]
     fn presets_keep_the_leaf_culling_choice() {
         for mode in LeafCullingMode::ALL {
-            for preset in Preset::HEADSET {
+            for preset in Preset::EVERY {
                 let mut s = crate::settings::Settings::default();
                 s.horizon.leaf_culling = mode;
                 apply_preset(preset, &mut s);
@@ -2047,7 +2074,7 @@ mod tests {
             assert_eq!(Graphics::parse(text).far_detail, FarDetail::Full);
         }
         // No preset changes it.
-        for preset in Preset::HEADSET {
+        for preset in Preset::EVERY {
             let mut s = crate::settings::Settings::default();
             apply_preset(preset, &mut s);
             assert_eq!(s.horizon.far_detail, FarDetail::Full, "{preset:?}");
@@ -2057,7 +2084,7 @@ mod tests {
     #[test]
     fn a_preset_picks_one_anti_aliasing_mode() {
         // 4x MSAA left on beside a preset's FXAA ran both, FXAA blurring the resolved frame.
-        for preset in Preset::HEADSET {
+        for preset in Preset::EVERY {
             let mut s = crate::settings::Settings::default();
             s.horizon.msaa4x = true;
             apply_preset(preset, &mut s);
@@ -2075,7 +2102,7 @@ mod tests {
         // The Performance preset used to turn them off, which froze the fire,
         // the water, the lava and the portals (#2064).
         assert!(Graphics::default().animated_textures);
-        for preset in Preset::HEADSET {
+        for preset in Preset::EVERY {
             let mut s = crate::settings::Settings::default();
             apply_preset(preset, &mut s);
             assert!(

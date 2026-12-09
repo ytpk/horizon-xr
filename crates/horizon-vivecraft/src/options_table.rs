@@ -2174,4 +2174,13 @@ pub const OPTS: &[OptInfo] = &[
         class: "horizonfoveation",
         lang: "horizon.vr.foveation",
     },
+    OptInfo {
+        key: "horizonPerformanceLevel",
+        name: "HORIZON_PERFORMANCE_LEVEL",
+        decimals: -2,
+        on: "options.on",
+        off: "options.off",
+        class: "horizonperformancelevel",
+        lang: "horizon.vr.performance_level",
+    },
 ];

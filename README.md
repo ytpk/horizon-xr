@@ -58,21 +58,33 @@ terrain and far-detail tiles, so the world may briefly reload. The setting is sa
 Shader packs use normal transparent water even when the preference is enabled.
 Actual Quest FPS improvement still needs testing.
 
-## Quest 3/3S graphics preset
+## Quest 3/3S graphics profiles
 
-On the headset, the VR settings offer it: **VR Settings → Presets → Graphics Preset** (also
-at the top of **VR Settings → Rendering**) steps through the graphics presets, **Quest 3/3S**
-first; a headset's Video Settings no longer show Horizon Preset (a desktop's still do). It sets
-the game's options for the Quest's GPU: 12 chunks of render distance, 6 of
-simulation distance, fast clouds, fewer particles, no entity shadows, mipmaps, fast leaves,
-no FXAA and the world at full resolution. It also sets the VR settings: multiview straight
-into the native stereo swapchain, 90 Hz, the runtime's recommended eye size, LOW fixed
-foveation with multiview + foveation, and occlusion culling (both take effect at the next
-start; [occlusion](docs/quest-occlusion.md)). 90 Hz because 120 Hz did not hold where the
-view is open: a still test view at 12 chunks took 5.3 ms of GPU, but a player's own world
-seen while flying took 9 to 11 ms and ran at 80 of 120 frames. Changing any option afterwards
-makes the preset Custom; the VR settings keep what was set (120 Hz stays a choice under
-Rendering).
+On the headset, the VR settings offer them: **VR Settings → Presets → Graphics Preset** (also
+at the top of **VR Settings → Rendering**) steps through four Quest profiles, then Custom; a
+headset's Video Settings no longer show Horizon Preset (a desktop's still do, with the desktop
+presets, which set none of a headset's refresh rate, resolution or foveation). Each profile sets
+the game's options and the VR settings together, and the line under the button says what it
+asks of the headset:
+
+| Profile | Refresh | Eye resolution | Foveation | Render distance | CPU and GPU |
+|---|---|---|---|---|---|
+| **Balanced (90 Hz)** | 90 Hz | 100% | LOW | 12 chunks | sustained high |
+| **Battery Saver (72 Hz)** | 72 Hz | 80% | HIGH | 8 chunks | sustained low |
+| **Smoothness (120 Hz)** | 120 Hz | 85% | HIGH | 8 chunks | sustained high |
+| **Quality (72 Hz)** | 72 Hz | 120% | LOW | 12 chunks | sustained high |
+
+All four also set multiview straight into the native stereo swapchain, multiview + foveation,
+occlusion culling ([occlusion](docs/quest-occlusion.md)), no FXAA and the world at full
+resolution; the others keep fast leaves where Quality has fancy leaves, entity shadows and all
+particles, and Battery Saver and Smoothness drop the clouds. The refresh rate and the CPU and GPU levels (**CPU and GPU Level**,
+a setting of its own under Rendering) change at once; the eye resolution and the foveation are
+read when the headset session starts, so a profile that changes them says **Restart Horizon to
+apply** under the button, and only then. Balanced is 90 Hz because 120 Hz did not hold at 12
+chunks where the view is open: a still test view took 5.3 ms of GPU, but a player's own world
+seen while flying took 9 to 11 ms and ran at 80 of 120 frames; Smoothness keeps 120 Hz with 8
+chunks, fewer pixels and high foveation. Changing any option afterwards makes the preset Custom;
+the VR settings keep what was set.
 
 ## Foveated multiview
 

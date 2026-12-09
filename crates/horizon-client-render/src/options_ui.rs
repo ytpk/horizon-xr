@@ -41,12 +41,58 @@ fn tr(key: &str) -> Text {
     Text::translate(key, &[])
 }
 
-/// The VR settings' Graphics Preset button: "Graphics Preset: Quest 3/3S".
+/// The VR settings' Graphics Preset button: "Graphics Preset: Balanced (90 Hz)".
 fn graphics_preset_label(preset: crate::graphics::Preset) -> Text {
     generic(
         "horizon.vr.graphics_preset",
         tr(&format!("horizon.vr.graphics_preset.{}", preset.name())),
     )
+}
+
+/// The lines under the VR settings' Graphics Preset button: what a Quest profile asks of the
+/// headset ("72 Hz, resolution 80%, foveation High, render distance 8, CPU and GPU: Sustained
+/// Low"), then, only when a setting the running session read once has changed since the game
+/// started, the restart it waits for and which settings ("Restart Horizon to apply: Resolution,
+/// Foveation").
+fn graphics_preset_notes(s: &Settings) -> Vec<String> {
+    let mut notes = Vec::new();
+    if let Some(q) = crate::graphics::quest_summary(s.horizon.preset) {
+        let value = |class: &str, name: &str| {
+            tr(&format!(
+                "vivecraft.options.{class}.{}",
+                name.to_ascii_lowercase()
+            ))
+        };
+        notes.push(
+            Text::translate(
+                "horizon.vr.graphics_preset.summary",
+                &[
+                    Text::literal(format!("{:.0}", q.hz)),
+                    Text::literal(q.scale_percent.to_string()),
+                    value("horizonfoveation", q.foveation),
+                    Text::literal(q.render_distance.to_string()),
+                    value("horizonperformancelevel", q.performance_level),
+                ],
+            )
+            .plain(),
+        );
+    }
+    let pending = crate::graphics::restart_pending(s);
+    if !pending.is_empty() {
+        let names: Vec<String> = pending
+            .iter()
+            .filter_map(|key| crate::vr_options::VrOpt::by_key(key))
+            .map(|opt| tr(opt.caption()).plain())
+            .collect();
+        notes.push(
+            Text::translate(
+                "horizon.vr.graphics_preset.restart",
+                &[Text::literal(names.join(", "))],
+            )
+            .plain(),
+        );
+    }
+    notes
 }
 
 /// False only in a game built without the `horizon-extras` feature (docs/forking.md), which says
@@ -2402,6 +2448,11 @@ impl OptionsUi {
                 let next = offered[i.map_or(0, |i| (i + 1) % offered.len())];
                 crate::graphics::apply_preset(next, s);
                 s.horizon.preset = next;
+                if crate::graphics::quest_summary(next).is_some() {
+                    // The profile's refresh rate is the player's pick now, over a launch
+                    // profile's (`HORIZON_XR_HZ`), as the slider's is.
+                    horizon_vivecraft::refresh::edited_in_ui();
+                }
             }
             Act::VrQuickSelect(i) => {
                 self.vr_quick_commit(s);
@@ -3230,6 +3281,13 @@ impl OptionsUi {
                         }
                     })
                     .collect();
+                if cells.first() == Some(&Entry::GraphicsPreset) {
+                    // Under the preset button: what the Quest profile asks of the headset, and,
+                    // only when one is needed, the restart its resolution or foveation waits for.
+                    let notes = graphics_preset_notes(s);
+                    let at = 1.min(rows.len());
+                    rows.splice(at..at, notes.into_iter().map(Row::Note));
+                }
                 if id == horizon_vivecraft::pages::PageId::Main {
                     // The credits of Visor and Vivecraft and the licenses their code comes under.
                     rows.push(Row::Buttons(
@@ -7207,6 +7265,29 @@ mod tests {
             assert_eq!(s.horizon.preset, crate::graphics::Preset::Quality);
             assert_eq!(s.render_distance, 16);
         }
+    }
+
+    #[test]
+    fn the_preset_button_says_what_a_quest_profile_asks_and_a_restart_only_when_needed() {
+        use crate::graphics::{Preset, apply_preset};
+        let mut s = Settings::default();
+        apply_preset(Preset::Quest, &mut s);
+        // The game started with the balanced profile: its line, and no restart owed.
+        s.startup_vr = s.vr.clone();
+        assert_eq!(graphics_preset_notes(&s).len(), 1);
+        // The battery saver changes the eyes' size and the foveation: a second line asks for a
+        // restart; its refresh rate and clocks need none.
+        apply_preset(Preset::QuestBattery, &mut s);
+        let notes = graphics_preset_notes(&s);
+        assert_eq!(notes.len(), 2, "{notes:?}");
+        assert_ne!(notes[0], notes[1]);
+        // Custom has no line of its own, but the restart is still owed.
+        s.horizon.preset = Preset::Custom;
+        assert_eq!(graphics_preset_notes(&s).len(), 1);
+        // Back to what the game started with: nothing to say.
+        apply_preset(Preset::Quest, &mut s);
+        s.horizon.preset = Preset::Custom;
+        assert!(graphics_preset_notes(&s).is_empty());
     }
 
     #[test]
