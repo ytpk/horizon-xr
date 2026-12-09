@@ -2781,6 +2781,16 @@ mod tests {
             server
                 .send(&cfg::Clientbound::Ping(cfg::Ping { id: 17 }).encode())
                 .unwrap();
+            // Flat clients register Visor to observe remote VR players, before configuration
+            // replies (`configure`): a channel registration, not the mod list this test guards.
+            let (id, body) = server.recv().unwrap();
+            assert_eq!(
+                cfg::Serverbound::decode(id, &body).unwrap(),
+                cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                    channel: horizon_vivecraft::network::REGISTER_CHANNEL.into(),
+                    data: vr_register_payload("VISOR"),
+                })
+            );
             let (id, body) = server.recv().unwrap();
             assert_eq!(
                 cfg::Serverbound::decode(id, &body).unwrap(),
@@ -3982,6 +3992,14 @@ mod tests {
             "configuring turned before the acknowledgement"
         );
         assert!(play.configuring.load(Ordering::Acquire));
+        // Flat clients register Visor to observe remote VR players, before configuration replies.
+        assert_eq!(
+            play.configuration_reply(),
+            cfg::Serverbound::CustomPayload(cfg::CustomPayload {
+                channel: horizon_vivecraft::network::REGISTER_CHANNEL.into(),
+                data: vr_register_payload("VISOR"),
+            })
+        );
         play.server
             .send(&cfg::Clientbound::KeepAlive(cfg::KeepAlive { id: 5 }).encode())
             .unwrap();
