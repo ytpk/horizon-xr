@@ -1012,7 +1012,9 @@ impl Game<'_> {
         // Player heads and the player list both draw from the same skin
         // slots: a new frame, with what the last one drew.
         self.flush_skin_slots();
-        let key = self.screen == super::Screen::Playing && self.keys.held(Action::Playerlist);
+        // Vivecraft's player list key (its radial menu's) shows it as the key held does.
+        let key = self.screen == super::Screen::Playing
+            && (self.keys.held(Action::Playerlist) || self.vr_player_list());
         let count = self.remote.as_ref().map_or_else(
             || {
                 1 + self

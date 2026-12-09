@@ -60,6 +60,7 @@ pub const QUEST_CONTROLS: Preset = Preset {
         ("questBindSwap", "NONE"),
         ("questBindChat", "NONE"),
         ("questBindKeyboard", "NONE"),
+        ("questBindRadial", "NONE"),
         ("questBindSneak", "MAIN_STICK"),
         ("questBindSprint", "NONE"),
         ("questBindMainHotbar", "MAIN_GRIP"),

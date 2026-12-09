@@ -97,9 +97,11 @@ impl Game<'_> {
             && self.screen == super::Screen::Playing;
         // The bow takes the main trigger while an arrow is at its string.
         let bow = self.headset_bow(event_loop, id, playing);
+        // A trigger pressed on the radial menu clicks it, and nothing else.
+        let radial = self.vr_radial_triggers();
         if !playing {
             self.pad.headset.trackers.touching = [None, None];
-            headset::set_triggers_captured([false; 2]);
+            headset::set_triggers_captured(radial);
             return;
         }
         let touching = if (settings.bool("realisticBlockInteractEnabled")
@@ -111,7 +113,10 @@ impl Game<'_> {
             self.pad.headset.trackers.touching = [None, None];
             [false; 2]
         };
-        headset::set_triggers_captured([touching[0] || bow, touching[1]]);
+        headset::set_triggers_captured([
+            touching[0] || bow || radial[0],
+            touching[1] || radial[1],
+        ]);
         self.vr_swim();
     }
 

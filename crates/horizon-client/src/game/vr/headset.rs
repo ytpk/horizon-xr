@@ -95,6 +95,8 @@ pub(super) struct Headset {
     pub(super) game_menu: super::visor_menu::GameMenu,
     /// Visor's hotbar wheel, while a grip holds it open (`visor_hotbar.rs`).
     pub(super) wheels: super::visor_hotbar::Wheels,
+    /// Vivecraft's radial menu (`vr_radial.rs`).
+    pub(super) radial: super::vr_radial::RadialState,
     /// The triggers-or-face-buttons of each hand (main, off) as of the last frame, for the click
     /// that makes a hand the active one.
     pub(super) clicks: [bool; 2],
@@ -208,11 +210,16 @@ impl Game<'_> {
         }
         self.pad.headset.off_panel_click = off_panel;
         // Off the panel nothing is held: a press there ends as the pointer leaves.
-        let buttons = if at.is_some() {
+        let mut buttons = if at.is_some() {
             headset::pointer_buttons()
         } else {
             [false; 2]
         };
+        // A trigger the radial menu took (its button opened this screen) clicks nothing here
+        // until it is let go (`ignorePressesNextFrame`).
+        if self.vr_radial_triggers()[usize::from(headset::pointer_off())] {
+            buttons[0] = false;
+        }
         // Over the on-screen keyboard the pointer types (Vivecraft's keyboard).
         if menu {
             self.headset_auto_keyboard();
@@ -259,6 +266,9 @@ impl Game<'_> {
                 self.headset_clicked();
             }
         }
+        // Vivecraft's radial menu: before the game menu's button, which closes it instead, and
+        // before the hotbar wheels and the trackers, whose grips and triggers it may take.
+        self.vr_radial_frame(menu);
         self.headset_game_menu_button();
         if !menu {
             self.visor_active_hand_click();
@@ -366,6 +376,7 @@ impl Game<'_> {
     pub(super) fn headset_tick_done(&mut self) {
         self.pad.headset.off_pending = false;
         self.visor_keyboard_tick();
+        self.vr_radial_tick_done();
     }
 
     /// Standing, the off hand acts rather than the main one: its swing waits
@@ -388,7 +399,7 @@ impl Game<'_> {
         // Visor's X is the off hand's right click (`ActionRightMouse`): it uses what the off hand
         // holds, and the off hand also acts for a swing, a meal or a shield.
         headset::off_use()
-            || (self.offhand_redirect.is_some() && off.trigger > 0.5)
+            || (self.offhand_redirect.is_some() && off.trigger > 0.5 && !self.vr_radial_triggers()[1])
             || self.pad.headset.off_pending
             || self.pad.headset.eating == Some(Hand::Off)
             || self.used_hand() == Some(Hand::Off)
@@ -760,7 +771,10 @@ impl Game<'_> {
     /// keyboard or as a spectator both controllers are pointers; the one that touches the
     /// hotbar also while it does (`vrTouchHotbar`; Vivecraft's main one).
     pub(super) fn headset_menu_hands(&self) -> [bool; 2] {
-        let off = self.pad_in_menu() || self.spectator() || self.pad.headset.vr.keyboard.showing();
+        let off = self.pad_in_menu()
+            || self.spectator()
+            || self.pad.headset.vr.keyboard.showing()
+            || self.vr_radial_shown();
         let settings = headset::settings();
         let touching = settings.bool("vrTouchHotbar") && headset::hud_slot().is_some();
         // The hand that touches is the one without the HUD.
@@ -1001,6 +1015,17 @@ impl Game<'_> {
             }
             return;
         }
+        // The hands that point at Vivecraft's radial menu draw their ray to it, and their
+        // crosshair goes (`VREffectsHelper`: none while the hand is on the radial).
+        let radial = self.vr_radial_ray_lengths();
+        for (i, hand) in [headset::main_hand(), headset::off_hand()]
+            .into_iter()
+            .enumerate()
+        {
+            if let (Some(hand), Some(length)) = (hand, radial[i]) {
+                on_top.push(menu_pointer_line(camera, body, hand.aim, length));
+            }
+        }
         let context = CrosshairContext {
             in_level: true,
             hud_hidden: self.ui.hide_gui,
@@ -1025,10 +1050,13 @@ impl Game<'_> {
         };
         // Vivecraft's yaw is the world's, ours is the play space's.
         let aim = headset::aim().unwrap_or([self.yaw, self.pitch]);
-        self.push_crosshair(&settings, camera, &target, [aim[0] + body, aim[1]], sprite);
+        if radial[0].is_none() {
+            self.push_crosshair(&settings, camera, &target, [aim[0] + body, aim[1]], sprite);
+        }
         // The off hand's too (`horizonOffhandCrosshair`, Horizon's): its trigger attacks and
         // uses as the main hand's does, aimed from it (`headset_off_acts`).
         if settings.bool("horizonOffhandCrosshair")
+            && radial[1].is_none()
             && headset::off_hand().is_some()
             && let Some(target) = self.headset_target(true)
         {

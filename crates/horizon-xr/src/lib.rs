@@ -1343,11 +1343,9 @@ impl Session {
             right: if menu { turn_stick } else { [0.0; 2] },
             ..Default::default()
         };
-        // Vivecraft's Touch bindings: the main trigger attacks, A or the off
-        // trigger uses (the game aims the off trigger's use from that hand),
-        // B opens the radial menu (the game), X the inventory, Y and Menu pause; the move
-        // stick's click jumps and pushing it all the way sprints, the turn
-        // stick's click sneaks; the grips page the hotbar.
+        // The Quest bindings (`questBind*`) read these buttons, by default in Visor's Touch
+        // layout (below); the game reads the radial menu's (`questBindRadial`, no button by
+        // default) from them itself.
         // Each controller's buttons, physical left and right.
         let faces = [(controls.x, controls.y), (controls.a, controls.b)];
         let buttons: [input::HandButtons; 2] = std::array::from_fn(|i| input::HandButtons {

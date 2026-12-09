@@ -107,6 +107,73 @@ pub fn quick_command_number(binding: &str) -> Option<usize> {
     (1..=QUICK_COMMANDS).contains(&n).then_some(n)
 }
 
+/// `GuiRadial.createButton`'s narrowest button, and every button's height, in GUI pixels.
+pub const BUTTON_MIN_WIDTH: i32 = 120;
+pub const BUTTON_HEIGHT: i32 = 20;
+
+/// How long after the menu opens a release of its key still repeats the last click
+/// (`RadialHandler.processBindings`, `radialRepeat`).
+pub const REPEAT_WINDOW: std::time::Duration = std::time::Duration::from_millis(500);
+
+/// `GuiRadial.createButton`: a button as wide as its label plus 4, and at least 120.
+pub fn button_width(label_width: i32) -> i32 {
+    BUTTON_MIN_WIDTH.max(label_width + 4)
+}
+
+/// `GuiRadial.createButton`: button `index` of `count` (`vrRadialButtons`) as `[x, y, width,
+/// height]` in GUI pixels, around the ring's centre `centre`. Button 0 is on top, the next ones go
+/// clockwise on an ellipse, and the second half is on the left. The arithmetic is Vivecraft's
+/// (single-precision steps, casts that cut towards zero), so the buttons land on its pixels.
+pub fn button_rect(index: usize, count: usize, width: i32, centre: [i32; 2]) -> [i32; 4] {
+    let n = i32::try_from(count).unwrap_or(i32::MAX);
+    let i = i32::try_from(index).unwrap_or(i32::MAX);
+    let half = (n / 2).max(1);
+    // How far the top and bottom buttons are from the centre; 14 buttons come closer together.
+    let dist = n as f32 * if n >= 14 { 5.0 } else { 5.5 };
+    let dist_x = (n * 4) as f32 + width as f32 * 0.5;
+    // Equal steps from the top button to the bottom one.
+    let step = (if i < half { i } else { n - i }) as f32 / half as f32;
+    let y = (2.0 * dist * step - dist) as i32;
+    // On an ellipse (Java widens to double for the square root).
+    let inner = 1.0 - (y * y) as f32 / (dist * dist);
+    let mut x = (f64::from(dist_x) * f64::from(inner.max(0.0)).sqrt()) as i32;
+    // The buttons between the top, the sides and the bottom come in towards the middle.
+    if y.abs() > 20 {
+        x = (x as f32 * 0.87) as i32;
+    }
+    // But not over it.
+    if i != 0 && i != half {
+        x = x.max(width / 2);
+    }
+    if i > half {
+        x = -x;
+    }
+    [
+        centre[0] + x - width / 2,
+        centre[1] + y - BUTTON_HEIGHT / 2,
+        width,
+        BUTTON_HEIGHT,
+    ]
+}
+
+/// `RadialHandler.processBindings` in hold mode, as the radial key goes up: the GUI point to
+/// click. That is the pointer of the hand that opened the menu (none off the panel), or the last
+/// click's point again when the key was only tapped: released over no button, within
+/// [`REPEAT_WINDOW`] of the opening, with `radialRepeat` on.
+pub fn release_point(
+    pointer: Option<[f32; 2]>,
+    over_button: bool,
+    last: Option<[f32; 2]>,
+    repeat: bool,
+    shown_for: std::time::Duration,
+) -> Option<[f32; 2]> {
+    if repeat && !over_button && last.is_some() && shown_for < REPEAT_WINDOW {
+        last
+    } else {
+        pointer
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +205,93 @@ mod tests {
         reset(&mut loaded);
         assert!(items(&loaded, true).iter().all(String::is_empty));
         assert_eq!(items(&loaded, false)[1], "key.chat");
+    }
+
+    /// The middle of each button, from the ring's centre.
+    fn centres(count: usize) -> Vec<(i32, i32)> {
+        (0..count)
+            .map(|i| {
+                let [x, y, w, h] = button_rect(i, count, 120, [0, 0]);
+                (x + w / 2, y + h / 2)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn the_buttons_sit_where_vivecraft_puts_them() {
+        // Worked by hand from `GuiRadial.createButton`, for 120-pixel buttons.
+        assert_eq!(
+            centres(8),
+            [
+                (0, -44),
+                (68, -22),
+                (92, 0),
+                (68, 22),
+                (0, 44),
+                (-68, 22),
+                (-92, 0),
+                (-68, -22)
+            ]
+        );
+        // The user's own count. Button 1's x is 68, not the 69 real numbers give: in single
+        // precision 1089 / 3025 is 0.36000001, so the ellipse gives 79.99999, cut to 79, and
+        // 79 * 0.87 is cut to 68.
+        assert_eq!(
+            centres(10),
+            [
+                (0, -55),
+                (68, -33),
+                (97, -11),
+                (97, 11),
+                (68, 33),
+                (0, 55),
+                (-68, 33),
+                (-97, 11),
+                (-97, -11),
+                (-68, -33)
+            ]
+        );
+        let fourteen = centres(14);
+        assert_eq!(
+            &fourteen[..4],
+            &[(0, -70), (70, -50), (90, -30), (114, -10)]
+        );
+        assert_eq!((fourteen[7], fourteen[11]), ((0, 70), (-114, -10)));
+        // A wide label widens its button and pushes it out.
+        assert_eq!(button_width(80), 120);
+        assert_eq!(button_width(150), 154);
+        let wide = button_rect(2, 8, 154, [213, 120]);
+        assert_eq!(wide, [213 + 109 - 77, 110, 154, 20]);
+    }
+
+    #[test]
+    fn a_tap_repeats_the_last_click_and_a_release_over_a_button_clicks_it() {
+        let quick = std::time::Duration::from_millis(200);
+        let slow = std::time::Duration::from_millis(800);
+        let last = Some([300.0, 120.0]);
+        // Tapped: released at once over the middle, where no button is.
+        assert_eq!(
+            release_point(Some([213.0, 120.0]), false, last, true, quick),
+            last
+        );
+        // Over a button, its point.
+        assert_eq!(
+            release_point(Some([213.0, 76.0]), true, last, true, quick),
+            Some([213.0, 76.0])
+        );
+        // Too late, repeat off, or nothing clicked yet: the pointer's point.
+        for (repeat, after, last) in [
+            (true, slow, last),
+            (false, quick, last),
+            (true, quick, None),
+        ] {
+            assert_eq!(
+                release_point(Some([213.0, 120.0]), false, last, repeat, after),
+                Some([213.0, 120.0])
+            );
+        }
+        // Off the panel nothing is clicked.
+        assert_eq!(release_point(None, false, last, true, slow), None);
     }
 
     #[test]

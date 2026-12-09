@@ -4989,10 +4989,12 @@ impl Game<'_> {
         self.hud_layers_drawn.begin_hud();
         // The pack prompt replaces the connecting screen (setScreen), but
         // in game it opens over the world.
-        if (self.server_packs.prompt.is_some()
+        if ((self.server_packs.prompt.is_some()
             || self.code_of_conduct.is_some()
             || self.dialog_open())
-            && self.player.is_none()
+            && self.player.is_none())
+            // Vivecraft draws no HUD while its radial menu shows (`renderGui`).
+            || self.vr_radial_shown()
         {
             batch.reset_with_gui_size(gui.gui);
         } else {

@@ -89,7 +89,13 @@ impl Game<'_> {
     /// X, the main hand's the right trigger and A.
     pub(super) fn visor_active_hand_click(&mut self) {
         let two = self.visor_two_handed();
-        let hands = headset::hand_buttons();
+        let mut hands = headset::hand_buttons();
+        // A trigger the radial menu took clicks the menu, not the world.
+        for (hand, taken) in hands.iter_mut().zip(self.vr_radial_triggers()) {
+            if taken {
+                hand.trigger = 0.0;
+            }
+        }
         let settings = headset::settings();
         let held = |key| horizon_client_input::vr_bindings::held(&settings, key, hands, false);
         let down = [
@@ -116,10 +122,20 @@ impl Game<'_> {
         let hands = [headset::main_hand(), headset::off_hand()];
         let grips = headset::hand_buttons();
         let settings = headset::settings();
-        let pressed = ["questBindMainHotbar", "questBindOffHotbar"].map(|key| {
+        let keys = ["questBindMainHotbar", "questBindOffHotbar"];
+        let pressed = keys.map(|key| {
             horizon_client_input::vr_bindings::held(&settings, key, grips, false) && in_world
         });
-        let pressed: [bool; 2] = std::array::from_fn(|h| pressed[h] && hands[h].is_some());
+        // A grip pressed on the radial menu shows its other set instead (`KEY_KEYBOARD_SHIFT`):
+        // the wheel on that grip, whichever wheel it is, does not open.
+        let taken = self.vr_radial_grips();
+        let on_taken_grip = |key| {
+            settings.enum_name(key).ends_with("_GRIP")
+                && horizon_client_input::vr_bindings::hand(&settings, key).is_some_and(|h| taken[h])
+        };
+        let pressed: [bool; 2] = std::array::from_fn(|h| {
+            pressed[h] && hands[h].is_some() && !on_taken_grip(keys[h])
+        });
         if !in_world {
             self.visor.hotbar.clear();
         }

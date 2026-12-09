@@ -126,6 +126,8 @@ impl Game<'_> {
     }
 
     fn vr_keyboard_show(&mut self) {
+        // `KeyboardHandler.setOverlayShowing(true)` hides the radial menu.
+        self.vr_radial_close();
         let vr = &mut self.pad.headset.vr;
         let k = &mut vr.keyboard;
         k.showing = true;

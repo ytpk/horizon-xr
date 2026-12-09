@@ -282,8 +282,8 @@ licensed under the MIT license:
 ## Vivecraft
 
 `crates/horizon-vivecraft`, `crates/horizon-xr` and the files marked `SPDX-License-Identifier: LGPL-3.0-or-later`
-(in `crates/horizon-client/src/game/vr/`: `vr.rs`, `vr_keyboard.rs`, `vivecraft_net.rs`, `vivecraft_server.rs`,
-`headset.rs`, `headset_bow.rs`, `headset_hands.rs`, `headset_trackers.rs`; the thin glue that applies the
+(in `crates/horizon-client/src/game/vr/`: `vr.rs`, `vr_keyboard.rs`, `vr_radial.rs`, `vivecraft_net.rs`,
+`vivecraft_server.rs`, `headset.rs`, `headset_bow.rs`, `headset_hands.rs`, `headset_trackers.rs`; the thin glue that applies the
 ported logic sits in otherwise MIT files such as `mobs/anim.rs` (the VR player model), `game/items/shield.rs`,
 `game/mobs/creatures/`, `game/entities/boats/` (rowing and boat steering), `game/network/remote_vehicles.rs`
 (mount steering), `game/network/lan/` and `game/network/lan_actions/`; in

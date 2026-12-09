@@ -3366,7 +3366,8 @@ impl OptionsUi {
                         rows.push(Row::Buttons(a, slot(pair + 1)));
                     }
                 }
-                rows.push(Row::Note(tr("vivecraft.messages.radialmenubind.1").plain()));
+                // Vivecraft names its own key here; the headset's button is a Quest binding.
+                rows.push(Row::Note(tr("horizon.vr.radialmenubind").plain()));
                 if alt {
                     rows.push(Row::Note(tr("vivecraft.messages.radialmenubind.2").plain()));
                     rows.push(Row::Note(tr("vivecraft.messages.radialmenubind.3").plain()));

@@ -246,6 +246,10 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Entry::ResetOrigin,
             Entry::Page(PageId::Bindings),
             Opt("horizonTwoHandedPlay"),
+            // Vivecraft's radial menu: its buttons' actions (with its settings' page) and the
+            // commands its quick-command buttons send.
+            Entry::RadialConfig,
+            Entry::QuickCommands,
         ],
         PageId::Bindings => vec![
             Entry::Preset("quest_controls"),
@@ -259,6 +263,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Opt("questBindSwap"),
             Opt("questBindChat"),
             Opt("questBindKeyboard"),
+            Opt("questBindRadial"),
             Opt("questBindSneak"),
             Opt("questBindSprint"),
             Opt("questBindMainHotbar"),
@@ -584,6 +589,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Opt("radialModeHold"),
             Opt("radialRepeat"),
             Opt("vrRadialButtons"),
+            Opt("radialShowItems"),
         ],
         PageId::MenuWorld => vec![
             Opt("menuWorldSelection"),

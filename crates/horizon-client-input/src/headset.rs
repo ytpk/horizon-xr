@@ -26,8 +26,9 @@ pub struct HandPose {
 }
 
 /// How many second panels the game can show beside the HUD: the hand's overlay (the hotbar wheel,
-/// the movement state), the chat, the handles of a screen, the keyboard and the off-hand wheel.
-pub const OVERLAYS: usize = 5;
+/// the movement state), the chat, the handles of a screen, the keyboard, the off-hand wheel and
+/// Vivecraft's radial menu.
+pub const OVERLAYS: usize = 6;
 /// The overlay slots.
 pub const OVERLAY_HAND: usize = 0;
 pub const OVERLAY_CHAT: usize = 1;
@@ -36,6 +37,9 @@ pub const OVERLAY_HANDLES: usize = 2;
 pub const OVERLAY_KEYBOARD: usize = 3;
 /// The off-hand hotbar wheel has its own panel so both grips can be held.
 pub const OVERLAY_OFFHAND: usize = 4;
+/// Vivecraft's radial menu (`RadialHandler`): a panel of its own, fixed in the room where it
+/// opened, shown in play (the game goes on behind it).
+pub const OVERLAY_RADIAL: usize = 5;
 
 /// The handles below a screen's panel and what is going on with them.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

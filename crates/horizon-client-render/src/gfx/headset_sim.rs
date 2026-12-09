@@ -401,6 +401,7 @@ impl Headset for SimHeadset {
             "overlay_handles",
             "overlay_keyboard",
             "overlay_offhand",
+            "overlay_radial",
         ];
         let named = images.iter().zip(["left", "right", "panel"]).chain(
             overlays
