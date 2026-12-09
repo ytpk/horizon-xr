@@ -290,7 +290,9 @@ ported logic sits in otherwise MIT files such as `mobs/anim.rs` (the VR player m
 `crates/horizon-client-render/src/`: `vr_options.rs`, and `options_ui.rs` for the radial menu and quick command
 pages) are a Rust port of parts of
 [Vivecraft](https://github.com/Vivecraft/VivecraftMod) (Copyright (c) Vivecraft contributors), commit
-`8b4d6b95a1891d9839f19b45c13e93415c02a31e` (mod 1.3.15, Minecraft 26.2). Vivecraft is licensed under the
+`8b4d6b95a1891d9839f19b45c13e93415c02a31e` (mod 1.3.15, Minecraft 26.2); the radial menu in the headset
+(`vr_radial.rs`, and the `radialShowItems` setting) follows its `Multiloader-26.3` branch at commit
+`d59319063068718fb358c348b7cd29c271021119`. Vivecraft is licensed under the
 GNU Lesser General Public License v3 (or later); the text is in `crates/horizon-vivecraft/LICENSE-LGPL-3.0`
 (and `crates/horizon-xr/LICENSE-LGPL-3.0`). The rest of Horizon is LGPL-3.0-or-later (`LICENSE`; code merged
 before 2026-11-15 also stays available under MIT). A build that includes these

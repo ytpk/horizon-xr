@@ -5,9 +5,9 @@ Target: Vivecraft 1.3.15 (commit `8b4d6b95a1891d9839f19b45c13e93415c02a31e`, Min
 
 Licensing (decided by the maintainer; it overrides the LGPL ban in CONTRIBUTING.md for this fork): Vivecraft is
 LGPL-3.0-or-later. Derived code lives in `crates/horizon-vivecraft` and `crates/horizon-xr` (both
-`license = "LGPL-3.0-or-later"` with `LICENSE-LGPL-3.0`), and in files of MIT crates that carry an SPDX
-`LGPL-3.0-or-later` header naming the Vivecraft sources they port (`horizon-client/src/game/{vr,vivecraft_net,
-vivecraft_server,headset,headset_bow,headset_radial,headset_hands,headset_trackers}.rs`,
+`license = "LGPL-3.0-or-later"` with `LICENSE-LGPL-3.0`), and in files of other crates that carry an SPDX
+`LGPL-3.0-or-later` header naming the Vivecraft sources they port (`horizon-client/src/game/vr/{vr,vr_keyboard,
+vr_radial,vivecraft_net,vivecraft_server,headset,headset_bow,headset_hands,headset_trackers}.rs`,
 `horizon-client-render/src/vr_options.rs`). `horizon-quest` holds no derived code and, like the hooks in
 `horizon-client-input` (`headset.rs`), has the workspace's licence (LGPL-3.0-or-later since official Horizon's move
 of 2026-11-15). See `THIRD_PARTY_NOTICES.md`.
