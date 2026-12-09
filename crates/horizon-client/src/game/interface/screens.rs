@@ -935,8 +935,14 @@ impl Game<'_> {
     pub(super) fn respawn_player(&mut self) -> Result<()> {
         self.death_focus = None;
         self.ui.death_text = None;
-        // LocalPlayer.respawn: KeyMapping.resetToggleKeys.
+        // LocalPlayer.respawn: KeyMapping.resetToggleKeys. A mod's hold on a sneak or sprint the
+        // reset set up goes with it, as `sync_toggle` drops it.
         self.toggles.respawn();
+        for (slot, key) in [KeyCode::ShiftLeft, KeyCode::ControlLeft].iter().enumerate() {
+            if !self.toggles.is_down(slot) {
+                self.keys.release(key, horizon_client::held::Source::Mod);
+            }
+        }
         self.remote_respawn();
         Ok(())
     }
