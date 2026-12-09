@@ -43,8 +43,9 @@ layout against Vivecraft's float maths, the repeat rule, the binding names and t
   there. A grip that shows the other set opens no hotbar wheel. The press that opens the ring only opens it.
 - **What a button runs**: the held bindings (move, jump, sneak, sprint, player list, Highlight Players, the toolbar
   activators) stay down until clicked again (`holdBinding`; a second click also lets go of a sneak or sprint that
-  the toggle option or the stick's toggle-sneak holds, and the stick's toggle-sneak ends a sneak the ring holds,
-  while the stick's auto-sprint does not end its sprint); the others are pressed once (a gameplay mapping's click, the
+  the toggle option or the stick's toggle-sneak holds; whatever else sets the binding up ends the hold, as
+  Vivecraft's `VRInputAction.tick` does: the stick's toggle-sneak, or the stick's auto-sprint as it lets go); the
+  others are pressed once (a gameplay mapping's click, the
   screenshot, cinematic camera, fullscreen and debug screen actions, a debug binding's F3 combination, the
   spectator menu, or the binding's key).
   Vivecraft's keys: rotate left and right (by `vrWorldRotationIncrement`; at 0, smooth turning until clicked

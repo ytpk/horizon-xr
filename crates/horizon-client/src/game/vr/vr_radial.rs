@@ -20,8 +20,9 @@
 //! the game's until it is let go.
 //!
 //! A button holds a binding the game reads as held (moving, jumping, sneaking, sprinting, the
-//! player list, Highlight Players, the toolbar activators) until it is clicked again, and presses
-//! the others once; a debug binding runs its F3 combination. Vivecraft's own keys run here: the
+//! player list, Highlight Players, the toolbar activators) until it is clicked again, or until
+//! another input sets it up (`VRInputAction.tick` drops a hold whose binding is no longer down),
+//! and presses the others once; a debug binding runs its F3 combination. Vivecraft's own keys run here: the
 //! rotations, the quick torch, the player list and the quick commands. The handheld camera is not
 //! ported, so its slot shows no button, nor does a debug binding the game has no F3 combination
 //! for.

@@ -316,9 +316,9 @@ fn opening_a_screen_releases_mod_holds() {
 
 /// A mod's hold on sneak or sprint lasts as long as the mapping: a mod that lets go of sneak lets go
 /// of the Shift it held (with the toggle option off the release sets the mapping up, with it on a
-/// second press flips it up), the stick's toggle-sneak that flips the mapping up ends the hold too
-/// (`KeyMapping.isDown` is one state), and a pad's release leaves a mod's sprint down. The Mod hold
-/// used to stay until a screen opened.
+/// second press flips it up), and whatever else sets the mapping up ends the hold too, the stick's
+/// toggle-sneak or a pad's release of sprint (`KeyMapping.isDown` is one state). The Mod hold used
+/// to stay until a screen opened.
 #[test]
 #[ignore = "daily"]
 fn a_mods_hold_on_sneak_or_sprint_ends_with_the_mapping() {
@@ -339,16 +339,14 @@ fn a_mods_hold_on_sneak_or_sprint_ends_with_the_mapping() {
         game.sync_toggle(0);
         assert!(!game.toggles.is_down(0));
         assert!(!game.keys.raw(&shift), "the stick stood the player up");
-        // A pad's release of sprint (the stick's auto-sprint) leaves a mod's sprint down, as a
-        // key held on another device would; the mod's own release ends it.
+        // A pad's release of sprint (the Quest's auto-sprint) ends a mod's sprint too.
         let control = winit::keyboard::KeyCode::ControlLeft;
         let pad = horizon_client::held::Source::Pad;
         game.set_mapping_down("key.sprint", true).unwrap();
         game.mapped_key(control, true, false, control, pad).unwrap();
         game.mapped_key(control, false, false, control, pad).unwrap();
-        assert!(game.toggles.is_down(1) && game.keys.raw(&control), "still sprinting");
-        game.set_mapping_down("key.sprint", false).unwrap();
-        assert!(!game.keys.raw(&control));
+        assert!(!game.toggles.is_down(1));
+        assert!(!game.keys.raw(&control), "the pad's release ended the mod's sprint");
     });
 }
 

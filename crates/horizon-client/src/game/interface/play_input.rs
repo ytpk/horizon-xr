@@ -102,11 +102,11 @@ impl Game<'_> {
         if self.toggles.is_down(slot) {
             self.keys.insert(key);
         } else {
-            // The keyboard's, the pad's and a mod's hold go (`KeyMapping.isDown` is one state:
-            // whatever sets the mapping up, such as the stick's toggle-sneak or a flip of the
-            // toggle, ends a `set_mapping_down` hold too); a headset's room that holds the key
-            // because the head is low (`Source::Room`) is not the toggle's to drop, and
-            // `heal_hold_latches` runs this every loop.
+            // The keyboard's, the pad's and a mod's hold go (`KeyMapping.isDown` is one state, so
+            // whatever sets the mapping up ends a `set_mapping_down` hold too; official Horizon
+            // removes every hold here). A headset's room that holds the key because the head is
+            // low (`Source::Room`) is not the toggle's to drop, and `heal_hold_latches` runs this
+            // every loop.
             self.keys.release(&key, Source::Keyboard);
             self.keys.release(&key, Source::Pad);
             self.keys.release(&key, Source::Mod);
@@ -200,14 +200,7 @@ impl Game<'_> {
     }
     /// Whether the other device still holds the sneak or sprint mapping `source` released.
     pub(super) fn toggle_held_elsewhere(&self, slot: usize, key: KeyCode, source: Source) -> bool {
-        // A mod's hold (`set_mapping_down`, a headset's radial button) is a device of its own: a
-        // keyboard's or a pad's release (the stick's auto-sprint) leaves the mapping down while
-        // it holds, and only its own release or a flip of the toggle ends it.
-        let mod_holds = self
-            .keys
-            .held_by(&[KeyCode::ShiftLeft, KeyCode::ControlLeft][slot], Source::Mod);
         match source {
-            Source::Keyboard | Source::Pad if mod_holds => true,
             // The built-in pad's toggle-sneak isn't holding it: it has no release that would end
             // it. That setting is the pad's, so a registered source's hold always counts.
             Source::Keyboard => {
