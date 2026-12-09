@@ -5160,14 +5160,21 @@ impl Game<'_> {
             show_hud,
             !dialog && in_game_ui(self.screen, self.book.is_some() || self.sign_edit.is_some()),
         );
+        // A headset's HUD on an arm may keep only the hotbar, or the hotbar and its bars
+        // (`horizonArmHudContent`): `gui_layer` leaves the other vanilla layers out, and the
+        // mods' layers, the widgets and the overlays drawn outside a layer stay off it here.
+        let arm = self.arm_hud();
+        let whole_hud = arm == horizon_vivecraft::modes::ArmHud::Full;
         // The mods' layers (`register_gui_layers`) draw among vanilla's while the HUD shows.
-        self.hud_layer_next = show_hud.then_some(0);
+        self.hud_layer_next = (show_hud && whole_hud).then_some(0);
         self.ui.room = self.hud_room(w, h, show_hud);
         let mut guide_from = 0;
         let mut draws = std::mem::take(&mut self.hud_draws);
         let mut glyph_scratch = std::mem::take(&mut self.hud_glyph_scratch);
         if show_hud {
-            self.draw_spyglass(batch);
+            if whole_hud {
+                self.draw_spyglass(batch);
+            }
             guide_from = batch.vertices.len();
             // Hud.extractCrosshair / extractItemHotbar / extractPlayerHealth /
             // extractVehicleHealth and the experience bar, laid out by hud_layout.
@@ -5288,7 +5295,9 @@ impl Game<'_> {
             self.gui_layer("minecraft:boss_overlay", batch, |g, batch| {
                 g.draw_boss_bars(batch);
             });
-            self.draw_extras(batch);
+            if whole_hud {
+                self.draw_extras(batch);
+            }
         }
         if show_hud {
             // Hud.nextContextualInfoState: the jump bar, the experience bar or
@@ -5303,7 +5312,7 @@ impl Game<'_> {
             );
             use horizon_client::locator_bar::ContextualBar;
             // The mount's hearts.
-            let vehicle_hearts = if spectator {
+            let vehicle_hearts = if spectator || !arm.keeps_bars() {
                 0
             } else {
                 self.draw_mount_hud(batch, wi, hi)
@@ -5462,6 +5471,7 @@ impl Game<'_> {
         }
         let atlas = &self.gui.atlas;
         if show_hud
+            && whole_hud
             && let Some((text, at)) = &self.message
             && at.elapsed() < Duration::from_secs(3)
         {

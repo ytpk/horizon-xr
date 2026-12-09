@@ -42,6 +42,45 @@ pub enum BowMode {
     On,
 }
 
+/// Horizon's `horizonArmHudContent`: what the HUD keeps while it rides on an arm (the wrist and
+/// hand modes). Vivecraft puts the whole HUD there; a player who touches the hotbar on the arm
+/// may want that row alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ArmHud {
+    /// The whole HUD, as Vivecraft's wrist and hand HUDs.
+    Full,
+    /// The hotbar and the bars over it: health, armour, food, air, the mount's hearts, the
+    /// experience (or jump, or locator) bar, and the held item's name.
+    HotbarAndBars,
+    /// The hotbar alone, with the off-hand slot.
+    Hotbar,
+}
+
+impl ArmHud {
+    /// Whether the vanilla HUD layer `layer` (`minecraft:hotbar`...) is drawn: the others (status
+    /// effects, boss bars, titles, the action bar's messages, the scoreboard, subtitles, the
+    /// player list, the mods' layers and widgets) are left out of a trimmed arm.
+    pub fn keeps_layer(self, layer: &str) -> bool {
+        match self {
+            ArmHud::Full => true,
+            ArmHud::HotbarAndBars => matches!(
+                layer,
+                "minecraft:hotbar"
+                    | "minecraft:player_health"
+                    | "minecraft:vehicle_health"
+                    | "minecraft:contextual_info_bar"
+                    | "minecraft:selected_item_name"
+                    | "minecraft:spectator_tooltip"
+            ),
+            ArmHud::Hotbar => layer == "minecraft:hotbar",
+        }
+    }
+    /// Whether the bars over the hotbar are drawn (the mount's hearts draw outside any layer).
+    pub fn keeps_bars(self) -> bool {
+        self != ArmHud::Hotbar
+    }
+}
+
 /// `VRSettings.RenderPointerElement`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PointerElement {
@@ -88,6 +127,18 @@ impl VrSettings {
     /// (`InteractiveHotbarModule` touches it with the main hand, which holds no HUD there).
     pub fn hud_on_main_arm(&self) -> bool {
         self.hud_on_right_arm() != self.left_handed()
+    }
+    /// What the HUD shows (`horizonArmHudContent`): on an arm, what the player kept; in front of
+    /// the eyes, all of it.
+    pub fn arm_hud(&self) -> ArmHud {
+        if self.hud_on_head() {
+            return ArmHud::Full;
+        }
+        match self.enum_name("horizonArmHudContent") {
+            "HOTBAR_BARS" => ArmHud::HotbarAndBars,
+            "HOTBAR" => ArmHud::Hotbar,
+            _ => ArmHud::Full,
+        }
     }
     fn free_move_of(&self, key: &str) -> FreeMove {
         match self.enum_name(key) {
@@ -190,5 +241,48 @@ mod tests {
         assert!(!s.hud_on_head());
         s.set_bool("seated", true);
         assert!(s.hud_on_head());
+    }
+
+    #[test]
+    fn an_arm_keeps_the_hotbar_alone_or_with_its_bars_and_the_head_keeps_everything() {
+        let mut s = VrSettings::default();
+        // By default the arm holds the whole HUD, as Vivecraft's wrist HUD.
+        assert_eq!(s.arm_hud(), ArmHud::Full);
+        assert!(s.arm_hud().keeps_layer("minecraft:boss_overlay"));
+        s.set("horizonArmHudContent", "HOTBAR_BARS");
+        let bars = s.arm_hud();
+        assert_eq!(bars, ArmHud::HotbarAndBars);
+        for layer in [
+            "minecraft:hotbar",
+            "minecraft:player_health",
+            "minecraft:contextual_info_bar",
+            "minecraft:selected_item_name",
+        ] {
+            assert!(bars.keeps_layer(layer), "{layer}");
+        }
+        for layer in [
+            "minecraft:effects",
+            "minecraft:boss_overlay",
+            "minecraft:overlay_message",
+            "minecraft:title",
+            "minecraft:scoreboard_sidebar",
+            "minecraft:tab_list",
+            "example:minimap",
+        ] {
+            assert!(!bars.keeps_layer(layer), "{layer}");
+        }
+        assert!(bars.keeps_bars());
+        s.set("horizonArmHudContent", "HOTBAR");
+        let hotbar = s.arm_hud();
+        assert!(hotbar.keeps_layer("minecraft:hotbar"));
+        assert!(!hotbar.keeps_layer("minecraft:player_health"));
+        assert!(!hotbar.keeps_bars());
+        // In front of the eyes the HUD is whole, whatever the arm's choice.
+        s.set("vrHudLockMode", "HEAD");
+        assert_eq!(s.arm_hud(), ArmHud::Full);
+        s.set("vrHudLockMode", "HAND");
+        assert_eq!(s.arm_hud(), ArmHud::Hotbar);
+        s.set_bool("seated", true);
+        assert_eq!(s.arm_hud(), ArmHud::Full);
     }
 }

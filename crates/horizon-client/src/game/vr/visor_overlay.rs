@@ -166,7 +166,7 @@ impl Game<'_> {
             return Some(batch);
         }
         // The movement state on the HUD's arm (the off hand's in Visor), with the HUD on the
-        // wrist (the Hand HUD preset).
+        // wrist (the Hand HUD preset); an arm that keeps the hotbar alone leaves it out.
         let settings = headset::settings();
         let arm = if settings.hud_on_main_arm() {
             headset::main_hand()
@@ -175,6 +175,7 @@ impl Game<'_> {
         };
         if hand == 0
             && settings.enum_name("vrHudLockMode") == "WRIST"
+            && settings.arm_hud() != horizon_vivecraft::modes::ArmHud::Hotbar
             && self.riding.is_none()
             && let Some(hand) = arm
             && let Some(p) = self.player.as_ref()

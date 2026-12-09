@@ -52,13 +52,24 @@ fn guide_equippable(
 }
 
 impl Game<'_> {
+    /// Whether the guide's glyphs are the buttons in the player's hands. A headset's controllers
+    /// come in as a pad (`horizon_client::headset::pad`) whose buttons are not theirs: the
+    /// Quest's B jumps through the pad's South button, which the guide draws as an A, while the
+    /// Quest's own A uses; and the guide has no art for a Quest's controllers. Its rows would name
+    /// the wrong buttons, on the HUD the player wears on an arm.
+    fn pad_guide_fits_the_hands(&self) -> bool {
+        !horizon_client::headset::active()
+    }
+
     /// The guide shows while the pad plays: not over a menu, a prompt, the debug screen or a sleeping
-    /// or missing player, not once the mouse or keyboard took over, and not when the setting is off.
+    /// or missing player, not once the mouse or keyboard took over, not when the setting is off,
+    /// and not in a headset ([`Self::pad_guide_fits_the_hands`]).
     fn pad_guide_shows(&self) -> bool {
         let settings = &self.settings.controller;
         settings.enabled
             && settings.guide_detail != GuideDetail::Off
             && self.pad.in_use
+            && self.pad_guide_fits_the_hands()
             && !self.pad.keyboard_took_over
             // Hidden once the radial menu shows, not on the opener's press: a quick tap draws
             // nothing, so the guide doesn't blink.
@@ -143,6 +154,7 @@ impl Game<'_> {
         if !settings.enabled
             || settings.guide_detail == GuideDetail::Off
             || !self.pad.in_use
+            || !self.pad_guide_fits_the_hands()
             || self.pad.keyboard_took_over
             || self.prompt_open()
             || self.title.is_some()

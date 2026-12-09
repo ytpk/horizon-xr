@@ -114,6 +114,16 @@ impl Headset {
 }
 
 impl Game<'_> {
+    /// What the HUD keeps on the arm it rides on in a headset (`horizonArmHudContent`) while the
+    /// player plays: with a screen open the HUD is under it, on the menu's panel, whole.
+    pub(super) fn arm_hud(&self) -> horizon_vivecraft::modes::ArmHud {
+        if headset::active() && self.screen == super::Screen::Playing {
+            headset::settings().arm_hud()
+        } else {
+            horizon_vivecraft::modes::ArmHud::Full
+        }
+    }
+
     /// Once per loop iteration, before the pad: tell the headset whether a
     /// screen shows, and move and click the pointer on it.
     pub(super) fn headset_frame(&mut self, event_loop: &dyn EventLoopCtl) {

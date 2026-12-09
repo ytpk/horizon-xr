@@ -1275,6 +1275,15 @@ pub const OPTS: &[OptInfo] = &[
         lang: "horizon.vr.hud_arm",
     },
     OptInfo {
+        key: "horizonArmHudContent",
+        name: "HORIZON_ARM_HUD_CONTENT",
+        decimals: -2,
+        on: "options.on",
+        off: "options.off",
+        class: "horizonarmhudcontent",
+        lang: "horizon.vr.arm_hud_content",
+    },
+    OptInfo {
         key: "forceGuiToHUD",
         name: "FORCE_GUI_TO_HUD",
         decimals: -2,

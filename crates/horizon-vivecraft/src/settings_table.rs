@@ -31,6 +31,8 @@ pub const VISOR_HEIGHT_UNITS: &[&str] = &["METRIC", "IMPERIAL"];
 pub const HUD_LOCK: &[&str] = &["WRIST", "HAND", "HEAD"];
 /// Horizon only: the arm the HUD rides on in the wrist and hand modes.
 pub const HUD_ARM: &[&str] = &["LEFT", "RIGHT"];
+/// Horizon only: what the HUD keeps while it rides on an arm (`modes::ArmHud`).
+pub const ARM_HUD_CONTENT: &[&str] = &["FULL", "HOTBAR_BARS", "HOTBAR"];
 pub const INERTIA_FACTOR: &[&str] = &["NONE", "NORMAL", "LARGE", "MASSIVE"];
 pub const KEYBOARD_THEME: &[&str] = &[
     "DEFAULT",
@@ -926,6 +928,14 @@ pub const DEFS: &[Def] = &[
         key: "horizonHudArm",
         kind: Kind::Enum(HUD_ARM),
         default: "LEFT",
+        range: None,
+    },
+    // Horizon only: on an arm, the whole HUD as Vivecraft's wrist HUD (the default), the hotbar
+    // with its bars, or the hotbar alone.
+    Def {
+        key: "horizonArmHudContent",
+        kind: Kind::Enum(ARM_HUD_CONTENT),
+        default: "FULL",
         range: None,
     },
     Def {
