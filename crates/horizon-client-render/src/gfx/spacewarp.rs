@@ -1,6 +1,5 @@
 //! Low-resolution OpenXR motion/depth output; opt-in half-rate modes only.
 use super::*;
-use frame_gen::motion::{MotionTracker, MotionVertex};
 use headset::SpaceWarpTargets;
 
 #[repr(C)]
@@ -393,7 +392,7 @@ impl Renderer {
             Some("title")
         } else if frame.skin.is_some() {
             Some("GPU-posed entities; waiting for CPU pose fallback")
-        } else if self.native.is_some() || self.pack_post.is_some() {
+        } else if self.external.is_some() || self.pack_post.is_some() {
             Some("shader pack")
         } else if self.hdr.is_some() {
             Some("HDR")
@@ -425,3 +424,130 @@ impl Renderer {
 #[cfg(test)]
 #[path = "spacewarp_tests.rs"]
 mod tests;
+
+/// A vertex this frame and where it was last frame, both relative to this frame's camera, as
+/// `spacewarp.wgsl` reads it. `translucent`: bit 0 a translucent item, whose texture says where
+/// it shows; bit 1 the GUI, drawn over the world.
+#[repr(C)]
+#[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
+pub(crate) struct MotionVertex {
+    pub(crate) position: [f32; 3],
+    pub(crate) previous: [f32; 3],
+    pub(crate) uv: [f32; 2],
+    pub(crate) translucent: u32,
+}
+
+/// CPU geometry history for SpaceWarp's motion: what moved on its own since last frame.
+#[derive(Default)]
+pub(crate) struct MotionTracker {
+    /// Triangles of the entities matched this frame.
+    staged: Vec<MotionVertex>,
+    /// Last frame's vertices by entity, and its camera.
+    tracked: std::collections::HashMap<u64, Vec<crate::mesher::Vertex>>,
+    camera: DVec3,
+}
+
+impl MotionTracker {
+    pub(crate) fn staged(&self) -> &[MotionVertex] {
+        &self.staged
+    }
+
+    /// Forget last frame's entities: the next frame has no motion of its own.
+    pub fn reset(&mut self) {
+        self.tracked.clear();
+    }
+
+    /// Match this frame's `entities` (relative to `camera`) to last frame's by the ids
+    /// `spans` gives their vertices (start, id; 0 for none, each up to the next start), and
+    /// keep them for the next frame. An entity whose vertices kept their count, UVs and
+    /// layers gets each vertex's own motion; the rest gets none.
+    pub fn track(
+        &mut self,
+        entities: &[crate::mesher::Vertex],
+        spans: &[(u32, u64)],
+        camera: DVec3,
+    ) {
+        self.staged.clear();
+        let shift = (self.camera - camera).as_vec3();
+        let mut tracked = std::collections::HashMap::with_capacity(self.tracked.len());
+        for (i, &(start, id)) in spans.iter().enumerate() {
+            let end = spans.get(i + 1).map_or(entities.len(), |s| s.0 as usize);
+            let Some(now) = entities
+                .get(start as usize..end)
+                .filter(|v| id != 0 && !v.is_empty())
+            else {
+                continue;
+            };
+            let mut then = self.tracked.remove(&id).unwrap_or_default();
+            if then.len() == now.len()
+                && then
+                    .iter()
+                    .zip(now)
+                    .all(|(a, b)| a.uv == b.uv && a.layer == b.layer)
+            {
+                let pair = |i: usize| MotionVertex {
+                    position: now[i].pos,
+                    previous: (Vec3::from(then[i].pos) + shift).into(),
+                    uv: now[i].uv,
+                    translucent: u32::from(matches!(
+                        now[i].layer,
+                        entity_batch::TRANSLUCENT_ITEM_OVERLAY
+                            | entity_batch::TRANSLUCENT_GLINT_ITEM_OVERLAY
+                    )),
+                };
+                for q in (0..now.len() / 4).map(|q| q * 4) {
+                    self.staged
+                        .extend([q, q + 1, q + 2, q, q + 2, q + 3].map(pair));
+                }
+            }
+            then.clear();
+            then.extend_from_slice(now);
+            tracked.insert(id, then);
+        }
+        self.tracked = tracked;
+        self.camera = camera;
+    }
+}
+
+#[cfg(test)]
+mod tracker_tests {
+    use super::*;
+    use crate::mesher::Vertex;
+
+    fn quad(x: f32, uv: f32) -> Vec<Vertex> {
+        (0..4)
+            .map(|i| Vertex {
+                pos: [x + i as f32, 0.0, -5.0],
+                uv: [uv, 0.0],
+                ..bytemuck::Zeroable::zeroed()
+            })
+            .collect()
+    }
+
+    /// An entity that kept its shape gets its motion in this frame's camera space; a new
+    /// one, one whose shape changed and untagged geometry get none.
+    #[test]
+    fn tracks_each_entity_by_id() {
+        let mut motion = MotionTracker::default();
+        let mut entities = quad(0.0, 0.0);
+        entities.extend(quad(10.0, 0.5));
+        motion.track(&entities, &[(0, 7), (4, 8)], DVec3::ZERO);
+        assert!(motion.staged.is_empty());
+        // Entity 7 moved 1 block right, the camera 2 blocks right; entity 8 became
+        // another item; 9 is new; then untagged geometry.
+        let mut entities = quad(-1.0, 0.0);
+        entities.extend(quad(10.0, 0.25));
+        entities.extend(quad(20.0, 0.0));
+        entities.extend(quad(30.0, 0.0));
+        motion.track(
+            &entities,
+            &[(0, 7), (4, 8), (8, 9), (12, 0)],
+            DVec3::new(2.0, 0.0, 0.0),
+        );
+        assert_eq!(motion.staged.len(), 6);
+        let v = motion.staged[0];
+        assert_eq!(v.position, [-1.0, 0.0, -5.0]);
+        assert_eq!(v.previous, [-2.0, 0.0, -5.0]);
+        assert_eq!(motion.tracked.len(), 3);
+    }
+}

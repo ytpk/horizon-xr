@@ -5,7 +5,36 @@ use std::fs::{File, OpenOptions};
 use std::sync::MutexGuard;
 use std::time::{Duration, Instant};
 
-pub use horizon_account::Phase;
+/// Public progress only; no account credentials or provider response bodies.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Phase {
+    Queued,
+    Keychain,
+    Microsoft,
+    Xbox,
+    Minecraft,
+    Ownership,
+    Profile,
+    Saving,
+    SigningOut,
+}
+
+impl Phase {
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Queued => "Waiting for account access…",
+            Self::Keychain => "Reading keychain…",
+            Self::Microsoft => "Renewing Microsoft sign-in…",
+            Self::Xbox => "Signing in to Xbox Live…",
+            Self::Minecraft => "Getting Minecraft session…",
+            Self::Ownership => "Checking Minecraft ownership…",
+            Self::Profile => "Loading Minecraft profile…",
+            Self::Saving => "Saving sign-in…",
+            Self::SigningOut => "Signing out…",
+        }
+    }
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -72,6 +101,12 @@ impl Status {
         };
         status
     }
+}
+
+/// The process lock of the stores that share one keychain ([`SecretStore::operations`]).
+pub(super) fn process_lock() -> &'static Mutex<()> {
+    static OPERATIONS: Mutex<()> = Mutex::new(());
+    &OPERATIONS
 }
 
 pub(super) struct Operation<'a> {

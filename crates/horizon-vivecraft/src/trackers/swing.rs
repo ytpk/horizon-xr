@@ -123,6 +123,8 @@ pub struct SwingTracker {
     tip_dir_history: [Vec3History; 2],
     can_act: [bool; 2],
     use_hold_ticks: [i32; 2],
+    /// The game tick the tracker last ran in ([`SwingTracker::begin_tick`]).
+    last_tick: Option<u64>,
 }
 
 impl Default for SwingTracker {
@@ -140,11 +142,24 @@ impl Default for SwingTracker {
             tip_dir_history: Default::default(),
             can_act: [false; 2],
             use_hold_ticks: [0; 2],
+            last_tick: None,
         }
     }
 }
 
 impl SwingTracker {
+    /// Vivecraft runs its trackers once per client tick, not once per rendered frame: true the
+    /// first time this is called for `tick`, then false until the tick changes. The tip history,
+    /// `disable_swing` and the held-use countdown all count ticks, so a 72, 90 or 120 Hz headset
+    /// must not make them run faster than the game.
+    pub fn begin_tick(&mut self, tick: u64) -> bool {
+        if self.last_tick == Some(tick) {
+            return false;
+        }
+        self.last_tick = Some(tick);
+        true
+    }
+
     /// `isActive`: counts down `disable_swing` while it holds the tracker back.
     #[allow(clippy::too_many_arguments)]
     pub fn is_active(
@@ -573,6 +588,54 @@ mod tests {
         assert!(t.is_active(&s, &p, false, false, true, false, false));
         s.set("weaponCollisionNew", "OFF");
         assert!(!t.is_active(&s, &p, false, false, true, false, false));
+    }
+
+    #[test]
+    fn begin_tick_lets_one_call_through_per_tick() {
+        let mut t = SwingTracker::default();
+        assert!(t.begin_tick(0), "the first tick runs, even tick 0");
+        assert!(!t.begin_tick(0));
+        assert!(t.begin_tick(1));
+        assert!(!t.begin_tick(1));
+        // A new world restarts the game's tick counter: the tracker still runs.
+        assert!(t.begin_tick(0));
+        assert!(!t.begin_tick(0));
+    }
+
+    /// One second of frames at `fps`, swinging toward the wall and the entity: the tracker runs
+    /// on the first frame of each tick only, with that tick's pose. Returns how many times it
+    /// ran and what it did.
+    fn swing_for_a_second_at(fps: u64) -> (usize, Vec<SwingAction>) {
+        let s = VrSettings::default();
+        let mut t = SwingTracker::default();
+        let mut scene = Scene { entity: true };
+        let mut runs = 0;
+        let mut got = Vec::new();
+        for frame in 0..fps {
+            let tick = frame * 1000 / fps / 50;
+            if !t.begin_tick(tick) {
+                continue;
+            }
+            runs += 1;
+            let d = data(-0.4 * tick as f32);
+            got.extend(t.tick(&s, &input(tick * 50, &d, sword()), &mut scene));
+        }
+        (runs, got)
+    }
+
+    #[test]
+    fn a_swing_does_the_same_at_any_frame_rate() {
+        let (runs, at_20) = swing_for_a_second_at(20);
+        assert_eq!(runs, 20);
+        assert!(
+            at_20.iter().any(|a| matches!(a, SwingAction::Mine { .. })),
+            "{at_20:?}"
+        );
+        for fps in [72, 90, 120] {
+            let (runs, got) = swing_for_a_second_at(fps);
+            assert_eq!(runs, 20, "{fps} fps");
+            assert_eq!(got, at_20, "{fps} fps");
+        }
     }
 
     #[test]

@@ -16,7 +16,7 @@ const LEGACY_FILE: &str = "horizon-vr.txt";
 #[path = "settings_table.rs"]
 mod table;
 
-pub use table::DEFS;
+pub use table::{DEFS, VR_PERFORMANCE_LEVEL};
 
 /// What a setting holds.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -99,6 +99,15 @@ pub const VISOR_PROFILE: &[(&str, &str)] = &[
     ("visorInBlockVignette", "true"),
 ];
 
+/// Horizon's own HUD over Visor's look: the HUD and its hotbar on an arm as Vivecraft draws
+/// them (`HUDLock.WRIST`; the left arm, `horizonHudArm`'s default), its slots touched with the
+/// other hand (`InteractiveHotbarModule`). Visor's head HUD with the grip wheel stays a choice:
+/// HUD Orientation Lock on Head, or Visor's Defaults preset ([`VISOR_PROFILE`]'s values).
+pub const ARM_HUD: &[(&str, &str)] = &[("vrHudLockMode", "WRIST"), ("vrTouchHotbar", "true")];
+
+/// The profile a fresh file is at (`visorProfile`): 1 is Visor's look, 2 adds [`ARM_HUD`].
+pub const PROFILE: i32 = 2;
+
 /// `VRSettings`' values; every key of [`DEFS`] has one.
 #[derive(Clone, Debug, PartialEq)]
 pub struct VrSettings {
@@ -136,15 +145,18 @@ pub fn render_scale(value: f32) -> f32 {
 
 impl VrSettings {
     /// What a fresh Horizon install starts with: Vivecraft's defaults, but a render scale a
-    /// standalone headset's GPU can sustain.
+    /// standalone headset's GPU can sustain, Visor's look, and the HUD on the left arm.
     pub fn horizon() -> Self {
         let mut s = Self::default();
         s.set_float("renderScaleFactor", 0.4);
         s.apply_visor_profile();
+        s.apply_arm_hud();
         s
     }
 
-    /// Puts the values of [`VISOR_PROFILE`] in and marks the settings as brought to Visor's look.
+    /// Puts the values of [`VISOR_PROFILE`] in and marks the settings as brought to the current
+    /// profile: Visor's Defaults preset, which brings back the head HUD and the grip wheel, is a
+    /// choice the next start keeps.
     pub fn apply_visor_profile(&mut self) {
         for (key, value) in VISOR_PROFILE {
             let ok = self.set(key, value);
@@ -153,7 +165,20 @@ impl VrSettings {
                 "the Visor profile names a setting that does not take it: {key}"
             );
         }
-        self.set_int("visorProfile", 1);
+        self.set_int("visorProfile", PROFILE);
+    }
+
+    /// Puts the values of [`ARM_HUD`] in: the HUD and its hotbar on an arm (the arm stays the
+    /// player's choice).
+    pub fn apply_arm_hud(&mut self) {
+        for (key, value) in ARM_HUD {
+            let ok = self.set(key, value);
+            debug_assert!(
+                ok,
+                "the arm HUD names a setting that does not take it: {key}"
+            );
+        }
+        self.set_int("visorProfile", PROFILE);
     }
 
     /// The file the options are kept in, in the game's home.
@@ -168,11 +193,17 @@ impl VrSettings {
                 // A file without the marker is older than the Visor look.
                 s.set_int("visorProfile", 0);
                 s.load_json(&text);
+                let profile = s.int("visorProfile");
                 // A file written before the Visor look: keep it beside the new one, then move the
                 // values the profile names over (the rest, the player's own choices, stay).
-                if s.int("visorProfile") < 1 {
+                if profile < 1 {
                     let _ = std::fs::write(dir.join(format!("{}.pre-visor", Self::FILE)), &text);
                     s.apply_visor_profile();
+                }
+                // Written before the HUD went on the arm: it moves there once; HUD Orientation
+                // Lock on Head (or Visor's Defaults preset) brings the head HUD back for good.
+                if profile < 2 {
+                    s.apply_arm_hud();
                 }
             }
             Err(_) => {
@@ -481,21 +512,53 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_fresh_install_starts_with_visors_defaults() {
+    fn a_fresh_install_starts_with_visors_defaults_and_the_hud_on_the_left_arm() {
         let s = VrSettings::horizon();
-        // Visor 0.6.1: the stick walks where the head looks, 45 degree snap turns, the HUD on the
-        // head 1.2 m ahead, the grip wheel for the hotbar.
+        // Visor 0.6.1: the stick walks where the head looks, 45 degree snap turns; its head HUD
+        // stays 1.2 m ahead for when it is chosen.
         assert_eq!(s.enum_name("vrFreeMoveMode"), "HMD");
         assert_eq!(s.enum_name("vrFreeMoveFlyMode"), "CONTROLLER");
         assert_eq!(s.float("vrWorldRotationIncrement"), 45.0);
-        assert_eq!(s.enum_name("vrHudLockMode"), "HEAD");
         assert_eq!(s.float("hudDistance"), 1.2);
-        assert!(!s.bool("vrTouchHotbar"));
         assert!(!s.bool("guiAppearOverBlock"));
         assert!(!s.bool("fovReduction"));
-        assert_eq!(s.int("visorProfile"), 1);
+        // The HUD and its hotbar on the left wrist, touched with the other hand.
+        assert_eq!(s.enum_name("vrHudLockMode"), "WRIST");
+        assert_eq!(s.enum_name("horizonHudArm"), "LEFT");
+        assert!(s.bool("vrTouchHotbar"));
+        assert_eq!(s.int("visorProfile"), PROFILE);
         // The table itself is still Vivecraft's.
         assert_eq!(VrSettings::default().enum_name("vrHudLockMode"), "WRIST");
+        assert!(VrSettings::default().bool("vrTouchHotbar"));
+    }
+
+    #[test]
+    fn a_file_from_before_the_arm_hud_moves_there_once_and_the_head_hud_stays_a_choice() {
+        let dir = std::env::temp_dir().join(format!("horizon-arm-hud-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Visor's look (profile 1): the head HUD and the grip wheel.
+        let old = r#"{"visorProfile":"1","vrHudLockMode":"HEAD","vrTouchHotbar":"false","vrWorldRotationIncrement":"30.0"}"#;
+        std::fs::write(dir.join(VrSettings::FILE), old).unwrap();
+        let mut s = VrSettings::load(&dir);
+        assert_eq!(s.enum_name("vrHudLockMode"), "WRIST");
+        assert!(s.bool("vrTouchHotbar"));
+        assert_eq!(s.int("visorProfile"), PROFILE);
+        // The player's own choices stay, and no copy is kept (the file had Visor's look).
+        assert_eq!(s.float("vrWorldRotationIncrement"), 30.0);
+        assert!(!dir.join(format!("{}.pre-visor", VrSettings::FILE)).exists());
+        // Back to the head HUD, saved: the next start keeps it.
+        s.set("vrHudLockMode", "HEAD");
+        s.save(&dir);
+        assert_eq!(VrSettings::load(&dir).enum_name("vrHudLockMode"), "HEAD");
+        // Visor's Defaults preset (the profile's values) is kept the same way.
+        s.set("vrHudLockMode", "WRIST");
+        s.apply_visor_profile();
+        s.save(&dir);
+        let again = VrSettings::load(&dir);
+        assert_eq!(again.enum_name("vrHudLockMode"), "HEAD");
+        assert!(!again.bool("vrTouchHotbar"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -508,7 +571,9 @@ mod tests {
         let old = r#"{"vrHudLockMode":"WRIST","vrWorldRotationIncrement":"30.0","hudDistance":"1.6","reverseHands":"true","visorHeightMode":"REAL_SIZE","renderScaleFactor":"0.7"}"#;
         std::fs::write(dir.join(VrSettings::FILE), old).unwrap();
         let s = VrSettings::load(&dir);
-        assert_eq!(s.enum_name("vrHudLockMode"), "HEAD");
+        // Visor's look, then the arm HUD over it.
+        assert_eq!(s.enum_name("vrHudLockMode"), "WRIST");
+        assert!(s.bool("vrTouchHotbar"));
         assert_eq!(s.float("vrWorldRotationIncrement"), 45.0);
         assert_eq!(s.float("hudDistance"), 1.2);
         // Hands, height mode and render scale are the player's.
@@ -518,12 +583,12 @@ mod tests {
         let kept =
             std::fs::read_to_string(dir.join(format!("{}.pre-visor", VrSettings::FILE))).unwrap();
         assert_eq!(kept, old);
-        // Saved and loaded again: the player's later choice of a wrist HUD is not undone.
+        // Saved and loaded again: the player's later choice of a hand HUD is not undone.
         let mut s = s;
-        s.set("vrHudLockMode", "WRIST");
+        s.set("vrHudLockMode", "HAND");
         s.save(&dir);
         let again = VrSettings::load(&dir);
-        assert_eq!(again.enum_name("vrHudLockMode"), "WRIST");
+        assert_eq!(again.enum_name("vrHudLockMode"), "HAND");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

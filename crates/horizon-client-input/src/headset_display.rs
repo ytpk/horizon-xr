@@ -14,6 +14,9 @@ pub struct DisplayInfo {
     pub foveated: bool,
     /// Device can attempt the native array path; runtime creation may still refuse it.
     pub foveated_stereo_capable: bool,
+    /// The runtime or the device refused a two-layer swapchain this session (foveated or
+    /// not): the world keeps the per-eye images.
+    pub stereo_array_refused: bool,
     pub super_resolution_supported: bool,
 }
 

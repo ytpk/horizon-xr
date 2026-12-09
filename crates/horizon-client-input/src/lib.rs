@@ -12,6 +12,7 @@ pub mod headset;
 pub mod headset_display;
 pub mod held;
 pub mod input;
+pub mod input_queue;
 pub mod input_source;
 pub mod interaction_input;
 pub mod key_names;

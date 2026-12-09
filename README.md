@@ -1,6 +1,6 @@
 # Horizon Quest (Visor port)
 
-An unofficial fork of [Horizon](https://github.com/horizon-rust/horizon) (Minecraft: Java Edition 26.3 rewritten in Rust)
+An unofficial fork of [Horizon](https://gitlab.com/horizon-rust/horizon) (Minecraft: Java Edition 26.3 rewritten in Rust)
 with a port of the [Visor](https://github.com/VisorModStudio/Visor) VR mod. It runs standalone on **Meta Quest 3 / 3S**
 (Quest 2 / Pro untested), with a launcher room inside the headset. The upstream README is kept as
 [README.horizon.md](README.horizon.md).
@@ -58,14 +58,43 @@ terrain and far-detail tiles, so the world may briefly reload. The setting is sa
 Shader packs use normal transparent water even when the preference is enabled.
 Actual Quest FPS improvement still needs testing.
 
-## Experimental foveated multiview
+## Quest 3/3S graphics profiles
 
-**Active foveation disables standard multiview.** To try both, enable Multiview and the
-separate **Experimental multiview + foveation** option in the room's graphics settings.
-Restart after selecting a foveation level. The experiment attempts direct rendering into
-a native two-layer OpenXR foveated swapchain, with per-eye fallback when unavailable.
-It is off by default and may use more memory. Actual Quest compatibility and FPS are
-unverified; see [details and device checks](docs/quest-foveated-multiview.md).
+On the headset, the VR settings offer them: **VR Settings → Presets → Graphics Preset** (also
+at the top of **VR Settings → Rendering**) steps through four Quest profiles, then Custom; a
+headset's Video Settings no longer show Horizon Preset (a desktop's still do, with the desktop
+presets, which set none of a headset's refresh rate, resolution or foveation). Each profile sets
+the game's options and the VR settings together, and the line under the button says what it
+asks of the headset:
+
+| Profile | Refresh | Eye resolution | Foveation | Render distance | CPU and GPU |
+|---|---|---|---|---|---|
+| **Balanced (90 Hz)** | 90 Hz | 100% | LOW | 12 chunks | sustained high |
+| **Battery Saver (72 Hz)** | 72 Hz | 80% | HIGH | 8 chunks | sustained low |
+| **Smoothness (120 Hz)** | 120 Hz | 85% | HIGH | 8 chunks | sustained high |
+| **Quality (72 Hz)** | 72 Hz | 120% | LOW | 12 chunks | sustained high |
+
+All four also set multiview straight into the native stereo swapchain, multiview + foveation,
+occlusion culling ([occlusion](docs/quest-occlusion.md)), no FXAA and the world at full
+resolution; the others keep fast leaves where Quality has fancy leaves, entity shadows and all
+particles, and Battery Saver and Smoothness drop the clouds. The refresh rate and the CPU and GPU levels (**CPU and GPU Level**,
+a setting of its own under Rendering) change at once; the eye resolution and the foveation are
+read when the headset session starts, so a profile that changes them says **Restart Horizon to
+apply** under the button, and only then. Balanced is 90 Hz because 120 Hz did not hold at 12
+chunks where the view is open: a still test view took 5.3 ms of GPU, but a player's own world
+seen while flying took 9 to 11 ms and ran at 80 of 120 frames; Smoothness keeps 120 Hz with 8
+chunks, fewer pixels and high foveation. Changing any option afterwards makes the preset Custom;
+the VR settings keep what was set.
+
+## Foveated multiview
+
+Fixed foveation (LOW, MEDIUM or HIGH in the room's graphics settings, read at start) keeps
+multiview: **multiview + foveation** is on by default and draws both eyes straight into a
+native two-layer OpenXR foveated swapchain, with per-eye fallback when unavailable. Measured
+on a Quest 3 at 16 chunks and 120 Hz: 114 FPS with LOW against 106 without foveation, and
+nearly the same with MEDIUM; HIGH coarsens the lens edges for 116. If foveation changes
+nothing (the runtime reports `Fov=0`), Quest Games Optimizer may have forced it off through
+`debug.oculus.foveation.level`. See [details and measurements](docs/quest-foveated-multiview.md).
 
 ## Build the APK
 
@@ -157,12 +186,12 @@ Low-level packaging options are documented in [packaging/quest/README.md](packag
 
 The port is described in [docs/visor-port.md](docs/visor-port.md). Most of it is ported but only tested in simulation
 or on mocks, not on a headset with a real account. Known gaps: the Microsoft sign-in is not tested end to end with a real
-account on a headset; the bow sits in the off hand; multiview and native performance controls are experimental; SpaceWarp is not implemented; the prepare step
+account on a headset; the bow sits in the off hand; multiview and the native stereo swapchain are on by default (measured on a Quest 3), the other native performance controls are experimental; SpaceWarp is not implemented; the prepare step
 cannot be cancelled; hand and body tracking are untested on a device; there is no auto-update.
 
 ## Credits and licenses
 
-- [Horizon](https://github.com/horizon-rust/horizon) by Ludovic Marie and contributors, MIT.
+- [Horizon](https://gitlab.com/horizon-rust/horizon) by Ludovic Marie and contributors, MIT.
 - [Visor](https://github.com/VisorModStudio/Visor) by Phoenix-Ra and contributors, MPL-2.0 (ported with permission).
 - [Vivecraft](https://github.com/Vivecraft/VivecraftMod) by Vivecraft contributors, LGPL-3.0-or-later (ported with permission).
 - [OpenJDK](https://openjdk.org/) 25 (GPLv2 + Classpath Exception), built by [Termux](https://github.com/termux/termux-packages);

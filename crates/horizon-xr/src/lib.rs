@@ -132,9 +132,11 @@ struct Session {
     /// The last frame's predicted display time, for the HUD's glide.
     last_time: Option<xr::Time>,
     /// The refresh rate and performance levels were asked for (once running:
-    /// asked before, Quest keeps the system's 120 Hz), and the rate asked.
+    /// asked before, Quest keeps the system's 120 Hz), and the rate and the
+    /// CPU and GPU level asked (`None` without XR_EXT_performance_settings).
     tuned: bool,
     rate: Option<f32>,
+    perf: Option<xr::sys::PerfSettingsLevelEXT>,
     spacewarp: spacewarp::SpaceWarp,
     /// Snap and smooth turning, after `MCVR.processBindings`.
     turning: Turning,
@@ -496,6 +498,7 @@ impl Quest {
         horizon_client_input::headset_display::update(|info| {
             info.foveated = foveation.is_some();
             info.foveated_stereo_capable = foveation.is_some() && self.foveated_stereo_images;
+            info.stereo_array_refused = false;
         });
         let menu = chain(MENU_SIZE, "menu panel", None)?;
         let overlays = std::array::from_fn(|_| None);
@@ -539,6 +542,7 @@ impl Quest {
             last_time: None,
             tuned: false,
             rate: None,
+            perf: None,
             spacewarp: spacewarp::SpaceWarp::new(&self.instance, self.system, &formats),
             turning: Turning::default(),
             hidden: None,
@@ -598,19 +602,38 @@ impl Session {
     }
 
     /// Asks for the display rate Horizon is made to keep up with, and for
-    /// sustained high CPU and GPU clocks (the system otherwise picks levels
-    /// that leave a two-pass renderer short). Both are optional extensions.
+    /// the CPU and GPU clock levels (sustained high unless the player picked
+    /// lower ones for the battery: the system otherwise picks levels that leave
+    /// a two-pass renderer short). Both are optional extensions.
     fn tune(&mut self, instance: &xr::Instance) {
         self.tuned = true;
         self.ask_refresh_rate(instance);
-        let session = &self.session;
-        let Some(perf) = instance.exts().ext_performance_settings else {
+        if instance.exts().ext_performance_settings.is_none() {
             log::info!(
                 "Horizon XR: XR_EXT_performance_settings is not offered; the system picks the CPU and GPU levels"
             );
             return;
+        }
+        self.ask_performance_level(instance);
+    }
+
+    /// The CPU and GPU levels: `HORIZON_XR_PERF`, else the setting `horizonPerformanceLevel`,
+    /// asked again whenever the wanted one changes (a preset or the setting, while playing).
+    fn ask_performance_level(&mut self, instance: &xr::Instance) {
+        let Some(perf) = instance.exts().ext_performance_settings else {
+            return;
         };
-        let level = platform::perf_level(std::env::var("HORIZON_XR_PERF").ok().as_deref());
+        let wanted = std::env::var("HORIZON_XR_PERF").ok().unwrap_or_else(|| {
+            input::settings()
+                .enum_name("horizonPerformanceLevel")
+                .to_owned()
+        });
+        let level = platform::perf_level(Some(wanted.as_str()));
+        if self.perf == Some(level) {
+            return;
+        }
+        self.perf = Some(level);
+        let session = &self.session;
         let mut failed = false;
         for domain in [
             xr::sys::PerfSettingsDomainEXT::CPU,
@@ -928,6 +951,20 @@ impl Chain {
     }
 }
 
+/// Whether a frame's world goes into the two-layer swapchain the multiview pass draws straight
+/// into: the renderer asked, it is not the title's flat panel, no earlier attempt was refused,
+/// and under foveation the device takes density maps for two-layer images (`foveated_images`).
+/// Without foveation the swapchain is a plain two-layer one.
+fn wants_stereo_array(
+    requested: bool,
+    flat: bool,
+    failed: bool,
+    foveated: bool,
+    foveated_images: bool,
+) -> bool {
+    requested && !flat && !failed && (!foveated || foveated_images)
+}
+
 /// A place given relative to the head's rest, in world metres: Vivecraft puts a device at
 /// `origin + room * worldScale`, so its offset from the rest scales, and the standing head
 /// height (the rest's) is lifted by the same factor.
@@ -1243,12 +1280,14 @@ impl Session {
             .map(|(_, q)| q)
             .or(head_pose.map(|(q, _)| q));
         input::set_aim(aim.map(input::angles));
-        // The HUD (`GuiHandler.extractGui`) and, touched with the main hand, its hotbar
-        // (`InteractiveHotbarModule`): the game picks the slot.
+        // The HUD (`GuiHandler.extractGui`) on the arm `horizonHudArm` names (0 the left
+        // controller, 1 the right) and, touched with the other hand, its hotbar
+        // (`InteractiveHotbarModule`, which touches with the main hand): the game picks the slot.
+        let arm = usize::from(settings.hud_on_right_arm());
         let (hud, popup) =
-            hud_placement(&settings, head_pose, controls.aim[off], controls.aim[main]);
+            hud_placement(&settings, head_pose, controls.aim[arm], controls.aim[main]);
         self.hud_at = hud.as_ref().map(Panel::placed);
-        let hud_slot = match (hud, controls.aim[main]) {
+        let hud_slot = match (hud, controls.aim[1 - arm]) {
             (Some(p), Some((hand, _)))
                 if !menu && !settings.seated() && popup && settings.bool("vrTouchHotbar") =>
             {
@@ -1789,6 +1828,7 @@ impl Headset for Quest {
             s.tune(&self.instance);
         } else if s.running {
             s.ask_refresh_rate(&self.instance);
+            s.ask_performance_level(&self.instance);
         }
         if !s.running {
             input::set_active(false);
@@ -1971,11 +2011,14 @@ impl Headset for Quest {
             }
         }
         s.discard_world = false;
-        let wants_array = self.foveated_stereo_images
-            && s.request_stereo_array
-            && layers != Layers::Flat
-            && s.foveation.is_some()
-            && !s.stereo_array_failed;
+        let foveated = s.foveation.is_some();
+        let wants_array = wants_stereo_array(
+            s.request_stereo_array,
+            layers == Layers::Flat,
+            s.stereo_array_failed,
+            foveated,
+            self.foveated_stereo_images,
+        );
         if wants_array
             && s.stereo_array
                 .as_ref()
@@ -1993,16 +2036,18 @@ impl Headset for Quest {
                             format,
                             gpu_format,
                             self.eye_size,
-                            "foveated stereo eyes",
+                            "stereo eyes",
                             s.foveation.as_ref(),
                             2,
                         )
                     })
                     .and_then(|chain| {
-                        if chain
-                            .density
-                            .as_ref()
-                            .is_some_and(|(_, maps)| maps.len() == chain.images.len())
+                        // Under foveation each image needs its density map; without it there is none.
+                        if !foveated
+                            || chain
+                                .density
+                                .as_ref()
+                                .is_some_and(|(_, maps)| maps.len() == chain.images.len())
                         {
                             Ok(chain)
                         } else {
@@ -2014,15 +2059,18 @@ impl Headset for Quest {
                         if let Some(old) = s.stereo_array.replace(chain) {
                             s.retired_stereo.push(old);
                         }
-                        log::info!("Horizon XR: experimental native foveated stereo array ready");
+                        log::info!(
+                            "Horizon XR: experimental native stereo array ready (foveated: {foveated})"
+                        );
                     }
                     Err(error) => {
                         s.stereo_array_failed = true;
                         horizon_client_input::headset_display::update(|info| {
-                            info.foveated_stereo_capable = false
+                            info.foveated_stereo_capable = false;
+                            info.stereo_array_refused = true;
                         });
                         log::warn!(
-                            "Horizon XR: foveated multiview unavailable, keeping per-eye rendering: {error}"
+                            "Horizon XR: native stereo array unavailable, keeping the per-eye images: {error}"
                         );
                     }
                 }
@@ -2086,7 +2134,8 @@ impl Headset for Quest {
                 if acquired.is_err() {
                     s.stereo_array_failed = true;
                     horizon_client_input::headset_display::update(|info| {
-                        info.foveated_stereo_capable = false
+                        info.foveated_stereo_capable = false;
+                        info.stereo_array_refused = true;
                     });
                 }
                 acquired.map(|image| [image.clone(), image])
@@ -2766,12 +2815,12 @@ mod diag {
     }
 }
 
-/// The HUD's place this frame and whether its hotbar can be touched (`HUD_POPUP`). Without an
-/// off-hand controller the hand sits where a resting hand would.
+/// The HUD's place this frame and whether its hotbar can be touched (`HUD_POPUP`). Without the
+/// controller of the HUD's arm the hand sits where a resting hand would.
 fn hud_placement(
     settings: &input::VrSettings,
     head: Option<(Quat, Vec3)>,
-    off_aim: Option<actions::Pose>,
+    arm_aim: Option<actions::Pose>,
     main_aim: Option<actions::Pose>,
 ) -> (Option<Placement>, bool) {
     let Some((rot, pos)) = head else {
@@ -2785,10 +2834,16 @@ fn hud_placement(
             rot,
         },
     };
+    let arm_side = if settings.hud_on_right_arm() {
+        1.0
+    } else {
+        -1.0
+    };
+    let main_side = if settings.left_handed() { -1.0 } else { 1.0 };
     let input = HudInput {
         hmd,
-        off_aim: pose(off_aim, Vec3::new(-0.25, -0.5, -0.3)),
-        main_aim: pose(main_aim, Vec3::new(0.25, -0.5, -0.3)),
+        arm_aim: pose(arm_aim, Vec3::new(0.25 * arm_side, -0.5, -0.3)),
+        main_aim: pose(main_aim, Vec3::new(0.25 * main_side, -0.5, -0.3)),
         slim: false,
         world_scale: 1.0,
     };
@@ -2799,6 +2854,26 @@ fn hud_placement(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_stereo_array_is_plain_without_foveation_and_needs_density_images_under_it() {
+        // (requested, flat, failed, foveated, foveated_images) -> wanted
+        for (case, wanted) in [
+            ((true, false, false, false, false), true),
+            ((true, false, false, true, true), true),
+            ((true, false, false, true, false), false),
+            ((false, false, false, false, false), false),
+            ((true, true, false, false, false), false),
+            ((true, false, true, false, false), false),
+        ] {
+            let (requested, flat, failed, foveated, images) = case;
+            assert_eq!(
+                wants_stereo_array(requested, flat, failed, foveated, images),
+                wanted,
+                "{case:?}"
+            );
+        }
+    }
 
     #[test]
     fn a_seated_launch_does_not_become_a_tall_camera_after_standing() {

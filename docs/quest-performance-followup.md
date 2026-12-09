@@ -14,16 +14,29 @@ Open **Settings → Graphics** before starting the game:
 - Refresh: select only rates advertised by the runtime. The saved default is
   still 90 Hz; choose 120 Hz explicitly if the runtime offers it. The page also
   reports the current display rate, which can differ from the requested rate.
-- Multiview: experimental, off by default. Pipeline variants are built when the
-  game renderer is constructed after Play. Compare it separately from other knobs.
+- Multiview: on by default since it was measured on a Quest 3, with the native stereo
+  swapchain ([measurements](quest-foveated-multiview.md#measured-on-a-quest-3)). Pipeline
+  variants are built when the game renderer is constructed after Play.
 - VR performance: optional GPU-aware adaptive resolution, Meta Quest Super
   Resolution, and fixed foveation. All are off by default.
+
+In the game, **VR Settings → Presets → Graphics Preset** (and the top of VR Settings →
+Rendering) offers **Quest 3/3S** on a headset, whose Video Settings no longer list Horizon
+Preset: 12 chunks, the headset's lighter options, nothing that keeps the world out of
+multiview, and in the VR settings multiview with the native stereo swapchain, 90 Hz, the
+runtime's recommended eye size and LOW foveation kept in multiview
+(`graphics_preset.rs`, `QUEST_VR`). On a Quest 3, 12 chunks held 120 FPS with about 2 ms
+of GPU time to spare in a still test view, but a player's world seen while flying took 9 to
+11 ms (0.9 to 1.4 million indices) and ran at 80 of 120 frames: hence 90 Hz (11.1 ms).
+16 chunks reach 106 FPS without foveation, 114 with LOW.
 
 Fixed foveation is read when the XR instance/session is created: changing its
 saved level requires restarting the app, not just pressing Play. Existing
 `HORIZON_XR_FOVEATION` overrides still apply. A requested level can fall back if
-extensions, density maps or GPU support are absent. The historical runtime
-limitation in `visor-port.md` has not been verified as resolved on a headset.
+extensions, density maps or GPU support are absent. It works on a Quest 3, with the
+runtime reporting the level (`Fov=1..3` in its VrApi lines), unless something has set
+`debug.oculus.foveation.level` (Quest Games Optimizer sets it to 0, which turns foveation
+off for every app: [measurements](quest-foveated-multiview.md#foveation-measured-on-a-quest-3)).
 
 ## Actual single-pass multiview
 
@@ -35,11 +48,12 @@ ordinary water/glass, static and dynamic entities, hands, clouds, sky, sunrise,
 stars, weather and the End sky use this path. Visibility and geometry preparation
 run once for the stereo world render, using the existing union cull frustum.
 
-The current OpenXR interface retains separate per-eye swapchains. Each internal
-layer is copied to its runtime image in the same command buffer as the world.
-This is real multiview, but it adds color-copy bandwidth and intermediate target
-memory. Direct rendering into a native two-layer OpenXR swapchain remains future
-work and is likely more valuable when bandwidth is the bottleneck.
+By default the pass draws straight into a native two-layer OpenXR swapchain
+(`horizonNativeStereo`, [native stereo](quest-foveated-multiview.md#native-stereo-without-foveation)).
+When the runtime refuses that swapchain, or with the option off, it draws into an internal
+two-layer target and copies each layer to its eye's swapchain image in the same command
+buffer as the world: still real multiview, but with color-copy bandwidth and intermediate
+target memory on top (about 0.5 ms a frame on a Quest 3).
 
 Compatibility fallback preserves the selected picture. Shader packs, native
 render hooks, HDR, improved transparency/OIT, world post scaling/FXAA, post
@@ -52,10 +66,11 @@ renderer instead of retrying a large allocation every frame.
 
 Depth-based GPU occlusion/GPU-driven section culling is not reused from one eye
 for the stereo pass: that could hide geometry seen by the other eye. Multiview
-uses the existing conservative CPU lists and cave/union-frustum culling instead.
-The mono paths keep their existing GPU culling. The optional hidden-area mask is
-currently not applied in multiview: extra invisible corner pixels are rendered.
-These tradeoffs can outweigh reduced CPU submissions in some scenes.
+culls from its own occlusion tests instead, read back a few frames later, each
+eye's box tested in its layer ([occlusion](quest-occlusion.md), on by default),
+after the conservative CPU lists and cave/union-frustum culling. The mono paths
+keep their existing GPU culling. The optional hidden-area mask is drawn in each
+layer of the multiview pass too (`HORIZON_QUEST_STEREO_VISMASK=0` leaves it out).
 
 HUD, keyboard and world overlay panels now share one command buffer with the
 runtime-layout transitions. Their uploads remain ordered before their draws.

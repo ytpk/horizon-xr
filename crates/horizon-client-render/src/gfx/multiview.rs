@@ -61,12 +61,21 @@ pub fn stereo_vis_mask() -> bool {
 }
 
 /// The stereo world pass leaves out the sections its last occlusion results did not see
-/// (`cull::Cull::recall`), with `HORIZON_QUEST_OCCLUSION=1` alone: on a Quest 3S the boxes'
-/// fragment shader, which writes its results to a storage buffer, draws nothing, so every
-/// section tested counts as hidden and most of the world goes missing.
+/// (`cull::Cull::recall`): the VR setting `horizonOcclusionCulling` (on), or
+/// `HORIZON_QUEST_OCCLUSION=1` or `0`. Read once. On a Quest 3 the boxes' fragment shader,
+/// which writes its results to a storage buffer, sees them, and the picture stays the same
+/// (docs/quest-occlusion.md); an earlier Quest 3S system drew none of them, every section
+/// counted as hidden and most of the world went missing, which `Cull::begin` now notices and
+/// answers by stopping.
 pub fn occlusion_recall() -> bool {
     static ON: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-    *ON.get_or_init(|| std::env::var("HORIZON_QUEST_OCCLUSION").as_deref() == Ok("1"))
+    *ON.get_or_init(
+        || match std::env::var("HORIZON_QUEST_OCCLUSION").as_deref() {
+            Ok("1") => true,
+            Ok("0") => false,
+            _ => horizon_client_input::headset::settings().bool("horizonOcclusionCulling"),
+        },
+    )
 }
 
 /// `HORIZON_QUEST_EXPERIMENT=a,b`: what the stereo world pass leaves out, for measuring which
@@ -99,27 +108,17 @@ pub fn experiment() -> Experiment {
     })
 }
 
-/// `HORIZON_QUEST_SKY_DEBUG=a,b`: what the stereo world pass leaves out of the sky, for finding
-/// which draw a fault is in. `magenta` clears the pass to magenta: a sky pixel that stays
-/// magenta was not covered by the sky's triangle.
+/// `HORIZON_QUEST_SKY_DEBUG=magenta`: the stereo world pass clears to magenta, so a sky pixel
+/// that stays magenta was not covered by the sky's triangle. (The sky's parts go through the
+/// shared sky code, before or after the solid terrain, with no switch of their own.)
 #[derive(Clone, Copy, Default)]
 pub struct SkyDebug {
-    pub no_base: bool,
-    pub no_sunrise: bool,
-    pub no_celestial: bool,
-    pub no_stars: bool,
-    pub no_dark: bool,
     pub magenta: bool,
 }
 impl SkyDebug {
     pub fn parse(text: &str) -> Self {
         let has = |name| text.split(',').any(|part| part.trim() == name);
         Self {
-            no_base: has("nobase"),
-            no_sunrise: has("nosunrise"),
-            no_celestial: has("nocelestial"),
-            no_stars: has("nostars"),
-            no_dark: has("nodark"),
             magenta: has("magenta"),
         }
     }
@@ -295,7 +294,7 @@ mod tests {
             super::super::terrain_shader(),
             super::super::entity_shader(),
             super::super::static_entity_shader(),
-            include_str!("../hdr_light.wgsl").to_owned() + include_str!("stars.wgsl"),
+            super::super::wgsl_prefix::HDR_LIGHT.to_owned() + include_str!("stars.wgsl"),
         ] {
             let source = shader(&source);
             let module = naga::front::wgsl::parse_str(&source)
@@ -316,10 +315,9 @@ mod tests {
     }
 
     #[test]
-    fn sky_debug_names_what_to_leave_out() {
-        let debug = SkyDebug::parse("nobase, magenta");
-        assert!(debug.no_base && debug.magenta);
-        assert!(!debug.no_stars && !debug.no_dark && !debug.no_sunrise && !debug.no_celestial);
+    fn sky_debug_reads_its_switch() {
+        assert!(SkyDebug::parse("nobase, magenta").magenta);
+        assert!(!SkyDebug::parse("nobase").magenta);
     }
 
     /// The sky through two different lenses, one of them off-centre and turned: each pixel is
@@ -327,6 +325,7 @@ mod tests {
     #[test]
     #[ignore = "requires a Vulkan adapter with MULTIVIEW; also runs on Mesa lavapipe"]
     fn stereo_sky_follows_each_eyes_lens() {
+        let _gpu = crate::gfx::test_gpu::lock();
         use wgpu::util::DeviceExt;
         const SIZE: usize = 32;
         let instance = super::super::test_gpu::instance();
@@ -499,11 +498,13 @@ mod tests {
     #[test]
     #[ignore = "requires a Vulkan adapter with MULTIVIEW; also runs on Mesa lavapipe"]
     fn stereo_pass_projects_and_copies_each_eye_independently() {
+        let _gpu = crate::gfx::test_gpu::lock();
         check_stereo_target(false);
     }
     #[test]
     #[ignore = "requires a Vulkan adapter with MULTIVIEW; also runs on Mesa lavapipe"]
     fn stereo_pass_draws_directly_into_an_external_color_array() {
+        let _gpu = crate::gfx::test_gpu::lock();
         check_stereo_target(true);
     }
     fn check_stereo_target(native: bool) {

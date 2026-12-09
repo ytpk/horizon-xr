@@ -137,8 +137,12 @@ mod tests {
         assert_eq!(dist.slider(&s), Some(1.0));
         let lock = VrOpt::by_key("vrHudLockMode").unwrap();
         assert!(lock.slider(&s).is_none());
-        // Visor's default is the head; the next constant after HEAD wraps to WRIST.
-        assert_eq!(s.vr.enum_name("vrHudLockMode"), "HEAD");
+        // Horizon starts with the HUD on the wrist; the next constants are HAND, then HEAD, which
+        // wraps to WRIST.
+        assert_eq!(s.vr.enum_name("vrHudLockMode"), "WRIST");
+        lock.cycle(&mut s, false);
+        assert_eq!(s.vr.enum_name("vrHudLockMode"), "HAND");
+        lock.cycle(&mut s, false);
         lock.cycle(&mut s, false);
         assert_eq!(s.vr.enum_name("vrHudLockMode"), "WRIST");
         let rot = VrOpt::by_key("vrWorldRotationIncrement").unwrap();

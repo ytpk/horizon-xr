@@ -3,38 +3,6 @@
 use super::*;
 
 impl Renderer {
-    /// The share of real frames frame generation shows a made frame before (1 while it
-    /// keeps up), `None` while it isn't running.
-    /// The posed models' store size (`SkinFrame::base`), with entity skinning.
-    pub fn skinned_models(&self) -> Option<u32> {
-        self.entity_skin
-            .as_ref()
-            .map(entity_skin::EntitySkin::stored)
-    }
-
-    /// Whether the game may pose ordinary entity models on the GPU (`Frame::skin`).
-    /// Standard packs need every bridge stage; native packs, frame generation and
-    /// native observers of the CPU entity stream retain their existing fallback.
-    pub fn skins_entities(&self) -> bool {
-        self.entity_skin.is_some()
-            && !self.frame_gen.on
-            && !self.spacewarp_requested
-            && self.pack_post.as_ref().is_none_or(|(_, post)| {
-                post.as_ref().is_some_and(|post| post.skins_entities())
-                    && !native_render::render_needs().entity_spans
-            })
-            && self.native.is_none()
-    }
-
-    /// Whether the layers tagged `OIT_ENTITY` (the eyes render type's, horse
-    /// markings, a slime's outer cube) may be posed on the GPU too
-    /// (`mobs::skin::SkinModels::tagged`): only with improved transparency off,
-    /// where they are ordinary entity quads. On, `EntityBatch` sorts them into
-    /// its stages by the CPU vertices' `OIT_ENTITY` tag.
-    pub fn skins_tagged(&self) -> bool {
-        self.skins_entities() && !self.improved_transparency && self.pack_post.is_none()
-    }
-
     /// The launcher's room's pointer: triangles (corner, 0xRRGGBB) in the room's space, drawn over
     /// everything: the ray of the hand that points and the controllers.
     pub fn set_room_pointer(&mut self, triangles: &[([f32; 3], u32)]) {
@@ -81,11 +49,13 @@ impl Renderer {
             &mut self.solid_cutout.plain,
             &mut self.fluid_pipeline,
             &mut self.translucent,
-            &mut self.translucent_mark,
             &mut self.sky,
             &mut self.sky_base,
+            &mut self.sky_base_after_solid,
             &mut self.sunrise_pipeline,
+            &mut self.sunrise_after_solid,
             &mut self.dark_disc,
+            &mut self.dark_disc_after_solid,
             &mut self.depth_reset,
             &mut self.lines,
             &mut self.lines_secondary,
@@ -105,8 +75,10 @@ impl Renderer {
             &mut self.lightning_pipeline,
             &mut self.see_through_pipeline,
             &mut self.text_polygon_offset_pipeline,
-            &mut self.celestial_pipeline,
+            &mut self.celestial.added,
+            &mut self.celestial_after_solid.added,
             &mut self.stars.pipeline,
+            &mut self.stars.pipeline_after_solid,
             &mut self.weather.pipeline,
         ];
         if let Some(lean) = &mut self.lean_cutout {
@@ -124,7 +96,6 @@ impl Renderer {
                 &mut flat.solid_cutout.plain,
                 &mut flat.solid_mirror,
                 &mut flat.translucent,
-                &mut flat.translucent_mark,
             ]);
         }
         let variants = self.reuse.alternates(slots.iter().map(|p| &**p));
@@ -189,7 +160,7 @@ impl Renderer {
         if !frame.world_primitives.is_empty() {
             return Some("world primitives this frame");
         }
-        if self.native.is_some() {
+        if self.external.is_some() {
             return Some("a native shader pack");
         }
         if self.pack_post.is_some() {
@@ -262,11 +233,12 @@ impl Renderer {
         let body_yaw = horizon_client_input::headset::body_yaw();
         // A native array is usable only by the multiview path. Probe the exact pipeline
         // set before acquiring it; a refused request still returns the normal eye pair.
-        let foveated =
-            horizon_client_input::headset_display::snapshot().is_some_and(|info| info.foveated);
-        let request_array = foveated
-            && horizon_client_input::headset_display::snapshot()
-                .is_some_and(|info| info.foveated_stereo_capable)
+        let display = horizon_client_input::headset_display::snapshot();
+        let foveated = display.as_ref().is_some_and(|info| info.foveated);
+        let native_stereo = horizon_client_input::headset::settings().bool("horizonNativeStereo");
+        let request_array = display
+            .as_ref()
+            .is_some_and(|info| native_array_wanted(info, native_stereo, self.native_array_failed))
             && layers != headset::Layers::Flat
             && self.stereo_compatible(frame)
             && self.swap_stereo_pipelines();
@@ -309,7 +281,7 @@ impl Renderer {
                 if let Some(image) = &keyboard {
                     match frame.overlays[horizon_client_input::headset::OVERLAY_KEYBOARD] {
                         Some(batch) => self.draw_headset_hud(batch, Some(image)),
-                        None => self.draw_headset_hud(&HudBatch::new([1, 1]), Some(image)),
+                        None => self.draw_headset_hud(&HudBatch::scratch([1, 1]), Some(image)),
                     }
                 }
                 // Behind the panel, the title's panorama around the eyes (a
@@ -486,17 +458,25 @@ impl Renderer {
                 }
                 let stereo_drawn = stereo && self.stereo_targets.is_some();
                 if native_array && (!stereo_drawn || drawn.is_err()) {
-                    self.stereo_failed = true;
+                    // The array is not asked for again. Without foveation the next frame takes the
+                    // two-layer target and its copies; under it, separate eye passes, as multiview
+                    // has no other way there.
+                    self.native_array_failed = true;
+                    if foveated {
+                        self.stereo_failed = true;
+                    }
                     headset::with(|h| h.discard_frame());
                     log::warn!(
-                        "Quest native foveated multiview frame discarded; using per-eye fallback next frame"
+                        "Quest native stereo array frame discarded; falling back from the next frame"
                     );
                 }
                 if self.stereo_status != Some(stereo_drawn) || self.stereo_sample_size != size {
                     log::info!(
                         "Quest world rendering: {}",
-                        if stereo_drawn && native_array {
+                        if stereo_drawn && native_array && foveated {
                             "single-pass multiview (native foveated array)"
+                        } else if stereo_drawn && native_array {
+                            "single-pass multiview (native array)"
                         } else if stereo_drawn {
                             "single-pass multiview (2 layers)"
                         } else {
@@ -587,7 +567,7 @@ impl Renderer {
                                 self.encode_headset_hud(batch, Some(&image), &mut panels)
                             }
                             None => self.encode_headset_hud(
-                                &HudBatch::new([1, 1]),
+                                &HudBatch::scratch([1, 1]),
                                 Some(&image),
                                 &mut panels,
                             ),
@@ -687,7 +667,9 @@ impl Renderer {
             Some((at, depth)) if at == size => depth,
             _ => Self::depth(&self.device, &self.config),
         };
-        self.headset_depth = Some((old, std::mem::replace(&mut self.depth, depth)));
+        if let Some(old_depth) = self.depth.replace(depth) {
+            self.headset_depth = Some((old, old_depth));
+        }
     }
 
     /// The HUD of a world frame on a headset, or the screen open over it, onto
@@ -733,7 +715,7 @@ impl Renderer {
                 encoder,
                 &view,
                 None,
-                &self.depth,
+                self.depth.as_ref().expect(super::WINDOW_DEPTH),
                 hud,
                 size,
                 0..hud.vertices.len() as u32,
@@ -799,5 +781,170 @@ impl Renderer {
         }
         self.uploads.finish(&encoder);
         self.queue.submit([encoder.finish()]);
+    }
+}
+
+/// The stereo eyes' recent motion, for recall culling (`cull::recall_margin`,
+/// `cull::RECALL_MAX_MOVE`). A result is used about `cull::RECALL_LEAD_FRAMES` frames after its
+/// test, so what counts is the largest turn and travel of the last few frames, not only the
+/// last one's (a head shaking, a flight slowing down).
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct RecallMotion {
+    /// The last stereo frame's view direction and eye (in the world).
+    last: Option<(glam::Vec3, glam::DVec3)>,
+    /// The turn (radians) and travel (metres) between the last stereo frames.
+    recent: [(f32, f64); 4],
+    next: usize,
+}
+
+impl RecallMotion {
+    /// Takes this frame's eyes and camera: the largest angle the eyes turned and the most metres
+    /// they travelled between two of the last four stereo frames, the head's own moves in the
+    /// room included (the eyes' views carry their offset from the camera). `None` for a frame
+    /// that is not stereo (`eyes`), after which the history starts again, and for the first one.
+    pub(super) fn update(
+        &mut self,
+        eyes: Option<[super::view::View; 2]>,
+        camera: glam::DVec3,
+    ) -> Option<(f32, f64)> {
+        let Some(eyes) = eyes else {
+            *self = Self::default();
+            return None;
+        };
+        let inverse = eyes[0].view.inverse();
+        let forward = inverse
+            .transform_vector3(glam::Vec3::NEG_Z)
+            .normalize_or_zero();
+        let eye = camera + inverse.transform_point3(glam::Vec3::ZERO).as_dvec3();
+        let (was, at) = self.last.replace((forward, eye))?;
+        self.recent[self.next] = (
+            was.dot(forward).clamp(-1.0, 1.0).acos(),
+            (eye - at).length(),
+        );
+        self.next = (self.next + 1) % self.recent.len();
+        Some(
+            self.recent
+                .iter()
+                .fold((0.0, 0.0), |(turn, travel), &(t, m)| {
+                    (f32::max(turn, t), f64::max(travel, m))
+                }),
+        )
+    }
+}
+
+/// Whether to ask the runtime for the two-layer swapchain the multiview pass draws straight
+/// into, so no layer is copied to an eye's image: under foveation when the device can take its
+/// density maps (`horizonFoveatedMultiview` is checked with the pass's other conditions,
+/// `stereo_blocker`), without it when `horizonNativeStereo` asks. Never again once the runtime
+/// refused one or a frame drawn into one failed (`failed`).
+fn native_array_wanted(
+    info: &horizon_client_input::headset_display::DisplayInfo,
+    native_stereo: bool,
+    failed: bool,
+) -> bool {
+    !failed
+        && !info.stereo_array_refused
+        && if info.foveated {
+            info.foveated_stereo_capable
+        } else {
+            native_stereo
+        }
+}
+
+/// `HORIZON_XR_LAYOUT=barrier`: leave the headset's images in the runtime's layout with a
+/// barrier instead of a load-and-store pass (off: the pass, which is known to work).
+fn layout_by_barrier() -> bool {
+    static BARRIER: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    *BARRIER.get_or_init(|| std::env::var("HORIZON_XR_LAYOUT").as_deref() == Ok("barrier"))
+}
+
+#[cfg(test)]
+mod recall_motion_tests {
+    use super::RecallMotion;
+    use glam::{DVec3, Mat4, Quat, Vec3};
+
+    /// Both eyes at `offset` from the camera (the head's place in the room), turned `yaw`.
+    fn eyes(yaw_degrees: f32, offset: Vec3) -> Option<[super::super::view::View; 2]> {
+        let eye = Mat4::from_rotation_translation(
+            Quat::from_rotation_y(yaw_degrees.to_radians()),
+            offset,
+        );
+        let view = super::super::view::View {
+            view: eye.inverse(),
+            projection: Mat4::IDENTITY,
+            aspect: 1.0,
+            tan_half_fov: 1.0,
+        };
+        Some([view; 2])
+    }
+
+    #[test]
+    fn the_margin_follows_the_eyes_largest_turn_and_travel_of_the_last_frames() {
+        let mut motion = RecallMotion::default();
+        let camera = DVec3::new(100.0, 70.0, -20.0);
+        assert_eq!(motion.update(eyes(0.0, Vec3::ZERO), camera), None);
+        // The camera flies 0.1 m and the head turns 2 degrees.
+        let (turn, travel) = motion
+            .update(eyes(2.0, Vec3::ZERO), camera + DVec3::X * 0.1)
+            .unwrap();
+        assert!((turn.to_degrees() - 2.0).abs() < 1e-3, "{turn}");
+        assert!((travel - 0.1).abs() < 1e-6, "{travel}");
+        // Then the head leans 5 cm in the room with the camera still: the eyes travel all the same.
+        let (_, travel) = motion
+            .update(eyes(2.0, Vec3::Z * 0.05), camera + DVec3::X * 0.1)
+            .unwrap();
+        assert!((travel - 0.1).abs() < 1e-6, "the larger travel is kept");
+        // Held still: the flight's frame counts until four newer frames have passed it.
+        for _ in 0..2 {
+            let (turn, travel) = motion
+                .update(eyes(2.0, Vec3::Z * 0.05), camera + DVec3::X * 0.1)
+                .unwrap();
+            assert!(turn > 0.0 && travel > 0.09);
+        }
+        let (turn, travel) = motion
+            .update(eyes(2.0, Vec3::Z * 0.05), camera + DVec3::X * 0.1)
+            .unwrap();
+        assert!(turn < 1e-6, "{turn}");
+        assert!(
+            (travel - 0.05).abs() < 1e-6,
+            "the lean is still within the last four"
+        );
+        // A frame that is not stereo starts the history again.
+        assert_eq!(motion.update(None, camera), None);
+        assert_eq!(motion.update(eyes(90.0, Vec3::ZERO), camera), None);
+    }
+}
+
+#[cfg(test)]
+mod native_array_tests {
+    use super::native_array_wanted;
+    use horizon_client_input::headset_display::DisplayInfo;
+
+    #[test]
+    fn the_array_is_asked_for_by_foveation_or_by_the_setting_until_it_fails() {
+        let plain = DisplayInfo::default();
+        assert!(!native_array_wanted(&plain, false, false));
+        assert!(native_array_wanted(&plain, true, false));
+        assert!(!native_array_wanted(&plain, true, true), "a failed frame");
+        let refused = DisplayInfo {
+            stereo_array_refused: true,
+            ..DisplayInfo::default()
+        };
+        assert!(
+            !native_array_wanted(&refused, true, false),
+            "the runtime refused"
+        );
+        // Under foveation the device decides, whatever the setting says.
+        let foveated = DisplayInfo {
+            foveated: true,
+            foveated_stereo_capable: true,
+            ..DisplayInfo::default()
+        };
+        assert!(native_array_wanted(&foveated, false, false));
+        let incapable = DisplayInfo {
+            foveated: true,
+            ..DisplayInfo::default()
+        };
+        assert!(!native_array_wanted(&incapable, true, false));
     }
 }

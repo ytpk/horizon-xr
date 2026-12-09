@@ -1471,8 +1471,17 @@ mod tests {
     use horizon_client_input::room::{Code, Failure, News, Progress};
 
     fn atlas() -> HudAtlas {
-        HudAtlas::build(std::path::Path::new("/nonexistent/horizon-test-assets")).unwrap()
+        HudAtlas::build(&crate::resource_source::ResourceSource::directory(
+            std::path::PathBuf::from("/nonexistent/horizon-test-assets"),
+        ))
+        .unwrap()
     }
+
+    /// The GUI scale a player has by default (Auto: the window's largest); the game passes theirs.
+    const GUI: crate::hud::GuiScale = crate::hud::GuiScale {
+        requested: 0,
+        unicode: false,
+    };
 
     fn idle() -> RoomModel {
         RoomModel {
@@ -1563,7 +1572,7 @@ mod tests {
         let a = atlas();
         let model = idle();
         let draw = |pointer: Option<[f32; 2]>, down: bool| {
-            let mut batch = HudBatch::new([1280, 720]);
+            let mut batch = HudBatch::new([1280, 720], GUI);
             RoomUi::default().frame(&a, &mut batch, &model, pointer, down);
             batch
         };
@@ -1583,7 +1592,8 @@ mod tests {
                 .count()
         };
         assert!(near(&on_empty) > near(&none));
-        // Pressed it takes the accent colour instead of white.
+        // Pressed it takes the accent colour instead of white. The engine's neutral look, which a
+        // test draws in, has a white accent: the Quest app gives Horizon's (`give_menu_look`).
         let colours = |batch: &HudBatch| {
             batch
                 .vertices
@@ -1595,7 +1605,11 @@ mod tests {
                 .map(|v| v.color)
                 .collect::<std::collections::HashSet<_>>()
         };
-        assert_ne!(colours(&on_empty), colours(&on_empty_down));
+        assert!(colours(&on_empty).contains(&0xFFFF_FFFF));
+        assert!(colours(&on_empty_down).contains(&color::accent()));
+        if color::accent() != 0xFFFF_FFFF {
+            assert_ne!(colours(&on_empty), colours(&on_empty_down));
+        }
     }
 
     #[test]
@@ -1611,7 +1625,7 @@ mod tests {
         for code in ["en_us", "ru_ru"] {
             let (_, missed) = lang::scoped(Language::load(&[], code), || {
                 for (_, model) in pages() {
-                    let mut batch = HudBatch::new([1280, 720]);
+                    let mut batch = HudBatch::new([1280, 720], GUI);
                     RoomUi::default().frame(&atlas(), &mut batch, &model, None, false);
                 }
             });
@@ -1651,7 +1665,7 @@ mod tests {
         for code in ["en_us", "ru_ru"] {
             lang::scoped(Language::load(&[], code), || {
                 for (name, model) in pages() {
-                    let mut batch = HudBatch::new([1280, 720]);
+                    let mut batch = HudBatch::new([1280, 720], GUI);
                     let mut room = RoomUi::default();
                     room.frame(&atlas(), &mut batch, &model, None, false);
                     let a = atlas();
@@ -1672,11 +1686,23 @@ mod tests {
     /// Presses at `at` (0..1) and releases there: what the page answers.
     fn click(room: &mut RoomUi, model: &RoomModel, at: [f32; 2]) -> Option<Event> {
         let a = atlas();
-        let mut batch = HudBatch::new([1280, 720]);
+        let mut batch = HudBatch::new([1280, 720], GUI);
         room.frame(&a, &mut batch, model, Some(at), false);
-        room.frame(&a, &mut HudBatch::new([1280, 720]), model, Some(at), true);
-        room.frame(&a, &mut HudBatch::new([1280, 720]), model, Some(at), false)
-            .0
+        room.frame(
+            &a,
+            &mut HudBatch::new([1280, 720], GUI),
+            model,
+            Some(at),
+            true,
+        );
+        room.frame(
+            &a,
+            &mut HudBatch::new([1280, 720], GUI),
+            model,
+            Some(at),
+            false,
+        )
+        .0
     }
 
     fn centre_of(room: &RoomUi, event: Event) -> [f32; 2] {
@@ -1686,7 +1712,7 @@ mod tests {
             .find(|(_, e)| *e == event)
             .unwrap_or_else(|| panic!("no {event:?} among {:?}", room.buttons()));
         // dp to the panel's 0..1: the density of a 1280 by 720 panel.
-        let batch = HudBatch::new([1280, 720]);
+        let batch = HudBatch::new([1280, 720], GUI);
         let density = (batch.width * batch.scale / 1040.0)
             .min(batch.height * batch.scale / 700.0)
             .clamp(1.0, 4.0);
@@ -1720,7 +1746,7 @@ mod tests {
             ];
             for (model, event) in cases {
                 let mut room = RoomUi::default();
-                let mut batch = HudBatch::new([1280, 720]);
+                let mut batch = HudBatch::new([1280, 720], GUI);
                 room.frame(&atlas(), &mut batch, &model, None, false);
                 let at = centre_of(&room, event);
                 assert_eq!(click(&mut room, &model, at), Some(event), "{event:?}");
@@ -1737,25 +1763,31 @@ mod tests {
             let model = idle();
             let mut room = RoomUi::default();
             let a = atlas();
-            room.frame(&a, &mut HudBatch::new([1280, 720]), &model, None, false);
+            room.frame(
+                &a,
+                &mut HudBatch::new([1280, 720], GUI),
+                &model,
+                None,
+                false,
+            );
             let play = centre_of(&room, Event::Action(RoomAction::Play));
             room.frame(
                 &a,
-                &mut HudBatch::new([1280, 720]),
+                &mut HudBatch::new([1280, 720], GUI),
                 &model,
                 Some(play),
                 false,
             );
             room.frame(
                 &a,
-                &mut HudBatch::new([1280, 720]),
+                &mut HudBatch::new([1280, 720], GUI),
                 &model,
                 Some(play),
                 true,
             );
             let (event, _) = room.frame(
                 &a,
-                &mut HudBatch::new([1280, 720]),
+                &mut HudBatch::new([1280, 720], GUI),
                 &model,
                 Some([0.01, 0.97]),
                 false,
@@ -1774,7 +1806,7 @@ mod tests {
             let mut room = RoomUi::default();
             room.frame(
                 &atlas(),
-                &mut HudBatch::new([1280, 720]),
+                &mut HudBatch::new([1280, 720], GUI),
                 &model,
                 None,
                 false,
@@ -1796,7 +1828,7 @@ mod tests {
             let mut room = RoomUi::default();
             room.frame(
                 &atlas(),
-                &mut HudBatch::new([1280, 720]),
+                &mut HudBatch::new([1280, 720], GUI),
                 &model,
                 None,
                 false,
@@ -1806,7 +1838,7 @@ mod tests {
             // The next frame is the settings page: sounds on becomes off, the language too.
             room.frame(
                 &atlas(),
-                &mut HudBatch::new([1280, 720]),
+                &mut HudBatch::new([1280, 720], GUI),
                 &model,
                 None,
                 false,
@@ -1818,7 +1850,7 @@ mod tests {
             );
             room.frame(
                 &atlas(),
-                &mut HudBatch::new([1280, 720]),
+                &mut HudBatch::new([1280, 720], GUI),
                 &model,
                 None,
                 false,
@@ -1830,7 +1862,7 @@ mod tests {
             );
             room.frame(
                 &atlas(),
-                &mut HudBatch::new([1280, 720]),
+                &mut HudBatch::new([1280, 720], GUI),
                 &model,
                 None,
                 false,
@@ -1839,7 +1871,7 @@ mod tests {
             assert_eq!(click(&mut room, &model, back), Some(Event::Settings(false)));
             room.frame(
                 &atlas(),
-                &mut HudBatch::new([1280, 720]),
+                &mut HudBatch::new([1280, 720], GUI),
                 &model,
                 None,
                 false,

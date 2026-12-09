@@ -9,7 +9,6 @@ description = "A port of Visor's visor:channel network protocol (v5), server set
 
 [dependencies]
 glam = "0.30"
-log = "0.4"
 # The FriendlyByteBuf subset (VarInt, UTF, UUID, floats) is shared with the Vivecraft port.
 horizon-vivecraft = { path = "../horizon-vivecraft" }
 

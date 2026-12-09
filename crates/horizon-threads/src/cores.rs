@@ -171,6 +171,15 @@ pub fn read_capacities() -> Vec<(usize, u64)> {
     }
 }
 
+/// How many cores a `cpu_set_t` holds: libc types `CPU_SETSIZE` `c_int` on Linux and `usize`
+/// on Android.
+#[cfg(any(target_os = "linux", target_os = "android"))]
+#[allow(
+    clippy::unnecessary_cast,
+    reason = "a c_int on Linux, already a usize on Android"
+)]
+const CPU_SETSIZE: usize = libc::CPU_SETSIZE as usize;
+
 /// The cores the process may run on now (`sched_getaffinity`).
 #[cfg(any(target_os = "linux", target_os = "android"))]
 pub(super) fn allowed_cores() -> Result<Vec<usize>, String> {
@@ -186,7 +195,7 @@ pub(super) fn allowed_cores() -> Result<Vec<usize>, String> {
         set
     };
     // SAFETY: CPU_ISSET only reads the set at an index inside it.
-    Ok((0..libc::CPU_SETSIZE as usize)
+    Ok((0..CPU_SETSIZE)
         .filter(|&c| unsafe { libc::CPU_ISSET(c, &set) })
         .collect())
 }
@@ -197,7 +206,7 @@ pub(super) fn set_affinity(cores: &[usize]) -> Result<(), String> {
     unsafe {
         let mut set: libc::cpu_set_t = std::mem::zeroed();
         for &core in cores {
-            if core >= libc::CPU_SETSIZE as usize {
+            if core >= CPU_SETSIZE {
                 return Err("CPU index exceeds cpu_set_t".into());
             }
             libc::CPU_SET(core, &mut set);

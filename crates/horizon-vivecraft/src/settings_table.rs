@@ -21,11 +21,18 @@ pub const VISOR_BODY_TYPE: &[&str] = &["HANDS_ONLY", "FULL_BODY"];
 pub const VR_PROFILE: &[&str] = &["OFF", "LOG", "OVERLAY"];
 /// Horizon only: fixed foveation through XR_FB_foveation and a fragment density map (needs the runtime's four extensions and the GPU's VK_EXT_fragment_density_map); read at start, off
 pub const VR_FOVEATION: &[&str] = &["OFF", "LOW", "MEDIUM", "HIGH"];
+/// Horizon only: the CPU and GPU levels asked of the runtime (XR_EXT_performance_settings'
+/// `PerfSettingsLevelEXT`, `BOOST` left out: the runtime grants it for short stretches only).
+pub const VR_PERFORMANCE_LEVEL: &[&str] = &["SUSTAINED_HIGH", "SUSTAINED_LOW", "POWER_SAVINGS"];
 pub const DATA_SOURCE: &[&str] = &["REALTIME", "LOCAL", "SERVER"];
 pub const FREE_MOVE: &[&str] = &["CONTROLLER", "HMD", "RUN_IN_PLACE", "ROOM", "WAIST", "AUTO"];
 pub const VISOR_HEIGHT_ADJUSTMENT: &[&str] = &["CAMERA_OFFSET", "WORLD_SCALE"];
 pub const VISOR_HEIGHT_UNITS: &[&str] = &["METRIC", "IMPERIAL"];
 pub const HUD_LOCK: &[&str] = &["WRIST", "HAND", "HEAD"];
+/// Horizon only: the arm the HUD rides on in the wrist and hand modes.
+pub const HUD_ARM: &[&str] = &["LEFT", "RIGHT"];
+/// Horizon only: what the HUD keeps while it rides on an arm (`modes::ArmHud`).
+pub const ARM_HUD_CONTENT: &[&str] = &["FULL", "HOTBAR_BARS", "HOTBAR"];
 pub const INERTIA_FACTOR: &[&str] = &["NONE", "NORMAL", "LARGE", "MASSIVE"];
 pub const KEYBOARD_THEME: &[&str] = &[
     "DEFAULT",
@@ -915,6 +922,22 @@ pub const DEFS: &[Def] = &[
         default: "1.0",
         range: Some((0.0f32, 4.0f32, 0.25f32)),
     },
+    // Horizon only: the arm the HUD and its hotbar ride on when locked to the wrist or the hand
+    // (Vivecraft's are always the off hand's); the other hand touches the slots. Left.
+    Def {
+        key: "horizonHudArm",
+        kind: Kind::Enum(HUD_ARM),
+        default: "LEFT",
+        range: None,
+    },
+    // Horizon only: on an arm, the whole HUD as Vivecraft's wrist HUD (the default), the hotbar
+    // with its bars, or the hotbar alone.
+    Def {
+        key: "horizonArmHudContent",
+        kind: Kind::Enum(ARM_HUD_CONTENT),
+        default: "FULL",
+        range: None,
+    },
     Def {
         key: "forceGuiToHUD",
         kind: Kind::Bool,
@@ -1302,17 +1325,29 @@ pub const DEFS: &[Def] = &[
         default: "false",
         range: None,
     },
+    // Under foveation, multiview into the runtime's two-layer foveated swapchain: on, as measured
+    // on a Quest 3 (docs/quest-foveated-multiview.md); off, foveation draws the eyes in separate
+    // passes, 3 ms slower there. It does nothing while foveation is off.
     Def {
         key: "horizonFoveatedMultiview",
         kind: Kind::Bool,
-        default: "false",
+        default: "true",
         range: None,
     },
-    // Experimental stereo world pass, with automatic compatibility fallback.
+    // Multiview straight into a two-layer OpenXR swapchain without foveation: on, as measured
+    // on a Quest 3 (docs/quest-foveated-multiview.md); a refusal falls back to plain multiview.
+    Def {
+        key: "horizonNativeStereo",
+        kind: Kind::Bool,
+        default: "true",
+        range: None,
+    },
+    // The stereo world pass, with automatic compatibility fallback: on, as measured on a Quest 3
+    // (docs/quest-foveated-multiview.md).
     Def {
         key: "horizonMultiview",
         kind: Kind::Bool,
-        default: "false",
+        default: "true",
         range: None,
     },
     // Horizon only: the display refresh rate asked for (Hz), the nearest the headset offers.
@@ -1369,7 +1404,8 @@ pub const DEFS: &[Def] = &[
         range: None,
     },
     // Horizon only: which look-and-feel profile the file was last brought to (0 none, 1 Visor's
-    // defaults, see `settings::VISOR_PROFILE`); the game moves an older file over once.
+    // defaults, see `settings::VISOR_PROFILE`, 2 the HUD and its hotbar on the arm,
+    // `settings::ARM_HUD`); the game moves an older file over once.
     Def {
         key: "visorProfile",
         kind: Kind::Int,
@@ -1648,6 +1684,60 @@ pub const DEFS: &[Def] = &[
         key: "horizonFoveation",
         kind: Kind::Enum(VR_FOVEATION),
         default: "OFF",
+        range: None,
+    },
+    // Horizon only: the CPU and GPU clock levels the headset keeps (sustained high, what a
+    // two-pass renderer needs, as before the setting existed; lower ones for a longer battery),
+    // asked again as soon as it changes; `HORIZON_XR_PERF` in launch.txt wins.
+    Def {
+        key: "horizonPerformanceLevel",
+        kind: Kind::Enum(VR_PERFORMANCE_LEVEL),
+        default: "SUSTAINED_HIGH",
+        range: None,
+    },
+    // Horizon only: the vanilla tutorial's toasts and the boarding message, which name keyboard
+    // keys (move with W, A, S and D; press Left Shift to dismount): off, a headset has none.
+    Def {
+        key: "horizonKeyboardHints",
+        kind: Kind::Bool,
+        default: "false",
+        range: None,
+    },
+    // Horizon only: the crosshair at the end of the off hand's aim too, whose trigger attacks
+    // and uses as the main hand's does (Vivecraft draws the main hand's alone): on.
+    Def {
+        key: "horizonOffhandCrosshair",
+        kind: Kind::Bool,
+        default: "true",
+        range: None,
+    },
+    // Horizon only: on another's server, the stick moves the player at its own angle and speed
+    // as in a world of one's own (Vivecraft's way) instead of as the movement keys it presses
+    // (8 directions, full speed), which are all such a server hears: off, since an anticheat
+    // that predicts movement from those keys pulls an analog move back.
+    Def {
+        key: "horizonServerAnalogMove",
+        kind: Kind::Bool,
+        default: "false",
+        range: None,
+    },
+    // Horizon only: in a world of one's own (single player, or the LAN host's), Visor's two-handed
+    // play, where the off hand holds a hotbar slot it picks with its own wheel: off, so the off
+    // hand holds the inventory's off-hand slot, as in vanilla and Vivecraft. A dedicated server's
+    // `server_settings.yml` still decides for its players.
+    Def {
+        key: "horizonTwoHandedPlay",
+        kind: Kind::Bool,
+        default: "false",
+        range: None,
+    },
+    // Horizon only: the stereo world pass leaves out the sections its last occlusion tests did
+    // not see (`cull::Cull::recall`): on, as measured on a Quest 3 (docs/quest-occlusion.md);
+    // read when the renderer is made, `HORIZON_QUEST_OCCLUSION=0` or `1` wins.
+    Def {
+        key: "horizonOcclusionCulling",
+        kind: Kind::Bool,
+        default: "true",
         range: None,
     },
 ];

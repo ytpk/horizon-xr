@@ -9,12 +9,14 @@ use wgpu::util::DeviceExt;
 #[test]
 #[ignore = "requires Vulkan MULTIVIEW; runs on Mesa lavapipe"]
 fn planar_water_pixels_match_above_below_and_with_eyes_straddling_the_surface() {
+    let _gpu = crate::gfx::test_gpu::lock();
     compare_water_pixels(false);
 }
 
 #[test]
 #[ignore = "requires Vulkan MULTIVIEW; runs on Mesa lavapipe"]
 fn mixed_water_pixels_match_with_banks_and_multiple_surface_heights() {
+    let _gpu = crate::gfx::test_gpu::lock();
     compare_water_pixels(true);
 }
 

@@ -19,6 +19,16 @@ use std::f32::consts::{FRAC_PI_2, PI};
 /// (Vivecraft's `getTexCoordsForCursor` used 1.5).
 pub const QUAD_WIDTH: f32 = 1.0;
 
+/// Vivecraft draws a screen on a quad 1.5 wide at scale 1 (`RenderHelper.drawSizedQuad(..,
+/// 1.5F, ..)` under the screen's scale). The arm HUD's scales (0.4 on the wrist, 0.588 on the
+/// hand) and `InteractiveHotbarModule`'s touch bar are for that quad.
+pub const VIVECRAFT_QUAD_WIDTH: f32 = 1.5;
+
+/// The scale that draws a Vivecraft screen of scale `vivecraft` as large on Horizon's quad.
+pub fn vivecraft_scale(vivecraft: f32) -> f32 {
+    vivecraft * VIVECRAFT_QUAD_WIDTH / QUAD_WIDTH
+}
+
 /// How far below the eyes' line the head-locked HUD hangs per metre of its distance: Visor's HUD
 /// overlay sits at `(0, -0.1, -1.2)` from the head (`VROverlayHUD`).
 pub const HUD_DROP_PER_METRE: f32 = 0.1 / 1.2;
@@ -175,8 +185,9 @@ pub fn static_screen(play_area_depth: Option<f32>) -> Placement {
 #[derive(Clone, Copy, Debug)]
 pub struct HudInput {
     pub hmd: RoomPose,
-    /// The off hand's aim pose (the controller the HUD sits on).
-    pub off_aim: RoomPose,
+    /// The aim pose of the controller the HUD rides on: the one of the arm `horizonHudArm` names
+    /// (Vivecraft's is always the off hand's).
+    pub arm_aim: RoomPose,
     /// The main hand's aim pose (the seated alternative mode).
     pub main_aim: RoomPose,
     /// The skin has slim arms.
@@ -187,7 +198,8 @@ pub struct HudInput {
 /// `extractGui`'s HUD placement: `lock` is the setting (seated always locks to the head).
 /// Returns the placement and whether the hotbar can be touched (`HUD_POPUP`).
 pub fn place_hud(s: &VrSettings, i: &HudInput) -> (Placement, bool) {
-    let side = if s.left_handed() { -1.0 } else { 1.0 };
+    // Vivecraft's `reverseHands ? -1 : 1` for the off hand: 1 on the left arm, -1 on the right.
+    let side = if s.hud_on_right_arm() { -1.0 } else { 1.0 };
     if s.seated() || s.hud_lock() == HudLock::Head {
         let (rot, dir) = if s.seated() && s.bool("seatedHudAltMode") {
             (i.main_aim.rot, i.main_aim.dir())
@@ -211,15 +223,16 @@ pub fn place_hud(s: &VrSettings, i: &HudInput) -> (Placement, bool) {
             false,
         );
     }
-    let mut rot = i.off_aim.rot;
-    let pos = i.off_aim.pos;
+    let mut rot = i.arm_aim.rot;
+    let pos = i.arm_aim.pos;
     if s.hud_lock() == HudLock::Hand {
         rot = rot * Quat::from_rotation_x(PI * -0.2) * Quat::from_rotation_y(PI * 0.1 * side);
         (
             Placement {
                 pos,
                 rot,
-                scale: 0.58823526,
+                // As large as Vivecraft draws it (its quad is 1.5 wide).
+                scale: vivecraft_scale(0.58823526),
                 local: Vec3::new(0.0, 0.32 * i.world_scale, 0.0),
             },
             true,
@@ -229,19 +242,23 @@ pub fn place_hud(s: &VrSettings, i: &HudInput) -> (Placement, bool) {
         let y_offset = if i.slim { 0.085 } else { 0.055 };
         let y_scale_offset = if i.slim { 0.0825 } else { 0.1125 };
         let arm_scale = 0.42;
+        // `vrHudWristOffset`: how far off the arm the HUD stands (Vivecraft's tooltip).
+        let lift = (0.12 + 0.02 * s.float("vrHudWristOffset")) * arm_scale;
         let local = Vec3::new(
             x_offset * side,
             y_offset + y_scale_offset * (1.0 - arm_scale),
-            (0.12 + 0.02 * s.float("vrHudWristOffset")) * arm_scale,
-        ) * i.world_scale;
+            lift,
+        );
         rot =
             rot * Quat::from_rotation_z(FRAC_PI_2 * side) * Quat::from_rotation_y(FRAC_PI_2 * side);
         (
             Placement {
                 pos,
                 rot,
-                scale: 0.4,
-                local,
+                // As large as Vivecraft draws it (its quad is 1.5 wide), so that its offsets put
+                // the hotbar on the arm and its touch bar (`touched_hotbar_slot`) on the slots.
+                scale: vivecraft_scale(0.4),
+                local: local * i.world_scale,
             },
             true,
         )
@@ -271,22 +288,25 @@ pub fn cursor_uv(placement: &Placement, controller: &RoomPose, aspect: f32) -> V
     Vec2::new(-1.0, -1.0)
 }
 
-/// `InteractiveHotbarModule`: which hotbar slot (0..8, 9 the off hand's) the main hand
-/// touches. `scale` is the HUD's applied scale times the window's GUI scale over the largest
-/// one, `hotbar_rot` the HUD's rotation and `hotbar_pos` its middle.
+/// `InteractiveHotbarModule`: which hotbar slot (0..8, 9 the off hand's) the hand at `hand`
+/// touches (Vivecraft's main hand; here the one without the HUD, `hud_on_main_arm`). `scale`
+/// is the HUD placement's scale (on Horizon's quad, `Placement::scale`) times the window's GUI
+/// scale over the largest one, `hotbar_rot` the HUD's rotation and `hotbar_pos` its middle.
 pub fn touched_hotbar_slot(
     s: &VrSettings,
     hotbar_pos: Vec3,
     hotbar_rot: Quat,
     local_offset: Vec3,
     scale: f32,
-    main_hand: Vec3,
+    hand: Vec3,
     spectator: bool,
 ) -> Option<usize> {
+    // Vivecraft's numbers are for its 1.5 wide quad: back to its scale.
+    let scale = scale * QUAD_WIDTH / VIVECRAFT_QUAD_WIDTH;
     let m = Mat3::from_quat(hotbar_rot);
     let start = m * (local_offset + Vec3::new(-0.32 * scale, -0.38 * scale, 0.0)) + hotbar_pos;
     let line = start - (m * Vec3::X * (0.64 * scale) + start);
-    let to_bar = start - main_hand;
+    let to_bar = start - hand;
     let dist = to_bar.cross(line).length() / line.length();
     if dist > 0.06 {
         return None;
@@ -295,7 +315,7 @@ pub fn touched_hotbar_slot(
     if fact < -1.0 {
         return None;
     }
-    let point = main_hand - (line * fact - to_bar);
+    let point = hand - (line * fact - to_bar);
     let size = line.length();
     let mut len = start.distance(point);
     if fact < 0.0 {
@@ -439,7 +459,7 @@ mod tests {
         let mut s = VrSettings::default();
         let input = HudInput {
             hmd: head(),
-            off_aim: RoomPose {
+            arm_aim: RoomPose {
                 pos: Vec3::new(-0.3, 1.1, -0.3),
                 rot: Quat::IDENTITY,
             },
@@ -447,15 +467,16 @@ mod tests {
             slim: false,
             world_scale: 1.0,
         };
-        // Wrist (the default): 0.4 scale on the off hand, popping up for the touched hotbar.
+        // Wrist (the default): Vivecraft's 0.4 scale on the off hand (0.6 m wide, as Vivecraft
+        // draws it), popping up for the touched hotbar.
         let (wrist, popup) = place_hud(&s, &input);
-        assert_eq!(wrist.scale, 0.4);
+        assert!((wrist.width() - 0.6).abs() < 1e-6, "{}", wrist.width());
         assert!(popup);
-        assert!((wrist.pos - input.off_aim.pos).length() < 1e-6);
+        assert!((wrist.pos - input.arm_aim.pos).length() < 1e-6);
         assert!((wrist.local.x + 0.136).abs() < 1e-6);
         s.set("vrHudLockMode", "HAND");
         let (hand, _) = place_hud(&s, &input);
-        assert!((hand.scale - 0.58823526).abs() < 1e-6);
+        assert!((hand.width() - 0.58823526 * 1.5).abs() < 1e-6);
         assert!((hand.centre().y - 1.1).abs() < 0.5);
         s.set("vrHudLockMode", "HEAD");
         let (head_hud, popup) = place_hud(&s, &input);
@@ -468,10 +489,57 @@ mod tests {
             head_hud.pos
         );
         assert_eq!(head_hud.scale, 1.0);
-        // Left handed flips the side of the wrist.
+        // The right arm flips the side of the wrist; reversed hands alone do not move it.
         s.set("vrHudLockMode", "WRIST");
         s.set_bool("reverseHands", true);
-        assert!(place_hud(&s, &input).0.local.x > 0.0);
+        assert!(place_hud(&s, &input).0.local.x < 0.0);
+        s.set("horizonHudArm", "RIGHT");
+        let (right, _) = place_hud(&s, &input);
+        assert!((right.local.x - 0.136).abs() < 1e-6);
+        // Mirrored: it still faces out of the arm, and reads from the hand towards the elbow, as
+        // a right forearm held across the body points left.
+        assert!(((right.rot * Vec3::Z) - (wrist.rot * Vec3::Z)).length() < 1e-5);
+        assert!(((right.rot * Vec3::X) + (wrist.rot * Vec3::X)).length() < 1e-5);
+    }
+
+    #[test]
+    fn a_touch_on_a_slot_drawn_on_the_wrist_picks_that_slot() {
+        let mut s = VrSettings::default();
+        let input = HudInput {
+            hmd: head(),
+            arm_aim: RoomPose {
+                pos: Vec3::new(-0.2, 1.1, -0.45),
+                rot: Quat::from_rotation_x(-0.3) * Quat::from_rotation_y(0.4),
+            },
+            main_aim: RoomPose::IDENTITY,
+            slim: false,
+            world_scale: 1.0,
+        };
+        // The HUD's framebuffer is 1280x720 at its largest GUI scale, 3: 426.7 x 240 GUI pixels.
+        // The hotbar is 182 wide in the middle of the bottom, its slots 20 apart, the first's
+        // middle 80 left of the hotbar's, which is 11 above the bottom.
+        let (gui_w, gui_h) = (1280.0 / 3.0, 240.0);
+        for arm in ["LEFT", "RIGHT"] {
+            s.set("horizonHudArm", arm);
+            let (wrist, _) = place_hud(&s, &input);
+            let (width, height) = (wrist.width(), wrist.width() * 9.0 / 16.0);
+            let m = Mat3::from_quat(wrist.rot);
+            for slot in 0..9 {
+                let x = (-80.0 + 20.0 * slot as f32) / gui_w * width;
+                let y = -height * 0.5 + 11.0 / gui_h * height;
+                let drawn = wrist.centre() + m * Vec3::new(x, y, 0.0);
+                let touched = touched_hotbar_slot(
+                    &s,
+                    wrist.pos,
+                    wrist.rot,
+                    wrist.local,
+                    wrist.scale,
+                    drawn,
+                    false,
+                );
+                assert_eq!(touched, Some(slot), "{arm}: slot {slot} drawn at {drawn}");
+            }
+        }
     }
 
     #[test]
@@ -491,7 +559,9 @@ mod tests {
         // At scale 1 the bar runs 0.64 m along the quad's -X (screen left to right is +X, but
         // Vivecraft's LEFT constant is +X in its frame): start at x = -0.32.
         let start = pos + Vec3::new(-0.32, -0.38, 0.0);
-        let slot = |hand: Vec3| touched_hotbar_slot(&s, pos, rot, Vec3::ZERO, 1.0, hand, false);
+        let slot = |hand: Vec3| {
+            touched_hotbar_slot(&s, pos, rot, Vec3::ZERO, vivecraft_scale(1.0), hand, false)
+        };
         let at = |fraction: f32| start + Vec3::new(0.64 * fraction, 0.0, 0.0);
         assert!(slot(at(0.5)).is_some());
         assert_eq!(slot(start + Vec3::new(0.0, 0.5, 0.0)), None);

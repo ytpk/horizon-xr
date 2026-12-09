@@ -129,6 +129,18 @@ impl Default for ServerSettings {
 }
 
 impl ServerSettings {
+    /// What Horizon's own world (single player, or a LAN host's) runs: Visor's local defaults,
+    /// but two-handed play only when the host asks for it (`horizonTwoHandedPlay`). Visor turns
+    /// it on for a local world, so its off hand holds a hotbar slot of its own choosing; off, the
+    /// off hand holds the inventory's off-hand slot, as in vanilla and Vivecraft, which a headset
+    /// player coming from either expects.
+    pub fn local_world(two_handed: bool) -> Self {
+        Self {
+            two_handed_vr: two_handed,
+            ..Self::default()
+        }
+    }
+
     /// `VRServerSettings.joinedDedicatedServer`: what the client assumes on a server that
     /// has not (yet) said anything: the mechanics that need a server are off and movement is the
     /// controller. This is also Horizon's one profile for a vanilla server, whichever VR
@@ -412,6 +424,21 @@ mod tests {
         pvpVRvsVR: false\nnotifyPvpBlocked: true\ncreeperSwellDistance: 1.75\n\
         supportedMovement: TELEPORT\nteleportUpLimit: 2\nteleportDownLimit: 5\n\
         teleportForwardLimit: 20\nbodyTrackersSupported: true\nhandTrackersSupported: false\n";
+
+    #[test]
+    fn a_world_of_ones_own_keeps_the_off_hand_slot_unless_two_handed_play_is_asked_for() {
+        let own = ServerSettings::local_world(false);
+        assert!(!own.two_handed_vr);
+        // Everything else is Visor's local default.
+        assert_eq!(
+            ServerSettings {
+                two_handed_vr: true,
+                ..own.clone()
+            },
+            ServerSettings::default()
+        );
+        assert!(ServerSettings::local_world(true).two_handed_vr);
+    }
 
     #[test]
     fn the_plugins_text_sets_every_field_and_leaves_the_height_mode() {
