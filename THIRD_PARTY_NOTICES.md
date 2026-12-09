@@ -292,7 +292,8 @@ pages) are a Rust port of parts of
 [Vivecraft](https://github.com/Vivecraft/VivecraftMod) (Copyright (c) Vivecraft contributors), commit
 `8b4d6b95a1891d9839f19b45c13e93415c02a31e` (mod 1.3.15, Minecraft 26.2). Vivecraft is licensed under the
 GNU Lesser General Public License v3 (or later); the text is in `crates/horizon-vivecraft/LICENSE-LGPL-3.0`
-(and `crates/horizon-xr/LICENSE-LGPL-3.0`). The rest of Horizon stays MIT. A build that includes these
+(and `crates/horizon-xr/LICENSE-LGPL-3.0`). The rest of Horizon is LGPL-3.0-or-later (`LICENSE`; code merged
+before 2026-11-15 also stays available under MIT). A build that includes these
 crates is distributed under the terms of the LGPL for their code: the complete source is in this
 repository, and you may modify and relink it.
 
@@ -319,7 +320,8 @@ setting overrides, and Vivecraft's language strings (`vivecraft.options.*`, `viv
 [VisorPlugin](https://github.com/VisorModStudio/VisorPlugin), commit `b4f3fc8be0e67f517c3e98c07ac1b5510eaf3d24`
 (0.2.0alpha). Visor is licensed under the Mozilla Public License 2.0; the text is in
 `crates/horizon-visor/LICENSE-MPL-2.0`. The copyright holders and the Visor authors gave their permission for
-this fork. The rest of Horizon stays MIT (and the Vivecraft files LGPL). The MPL covers the files that hold
+this fork. The rest of Horizon is LGPL-3.0-or-later, with code merged before 2026-11-15 also under MIT (and the
+Vivecraft files LGPL). The MPL covers the files that hold
 Visor's code: they stay MPL, their source is in this repository, and notices must be kept.
 
 Ported: the `visor:channel` network protocol (version 5): all payloads and pose buffers, `VRServerSettings` and the

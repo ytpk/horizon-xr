@@ -8,8 +8,9 @@ LGPL-3.0-or-later. Derived code lives in `crates/horizon-vivecraft` and `crates/
 `license = "LGPL-3.0-or-later"` with `LICENSE-LGPL-3.0`), and in files of MIT crates that carry an SPDX
 `LGPL-3.0-or-later` header naming the Vivecraft sources they port (`horizon-client/src/game/{vr,vivecraft_net,
 vivecraft_server,headset,headset_bow,headset_radial,headset_hands,headset_trackers}.rs`,
-`horizon-client-render/src/vr_options.rs`). `horizon-quest` holds no derived code and stays MIT; hooks in
-`horizon-client-input` (`headset.rs`) stay MIT. See `THIRD_PARTY_NOTICES.md`.
+`horizon-client-render/src/vr_options.rs`). `horizon-quest` holds no derived code and, like the hooks in
+`horizon-client-input` (`headset.rs`), has the workspace's licence (LGPL-3.0-or-later since official Horizon's move
+of 2026-11-15). See `THIRD_PARTY_NOTICES.md`.
 
 Status words: **ported** (compiles, unit tested against the Java byte layouts or math), **ported-untested**
 (compiles, needs a device or a Vivecraft server), **todo**, **skipped** (reason).
