@@ -519,16 +519,14 @@ impl Game<'_> {
     }
 
     /// Standing, a bow being drawn aims from the main hand (the string)
-    /// through the off hand (the bow), as Vivecraft's `BowTracker`.
+    /// through the off hand (the bow), as Vivecraft's `BowTracker` does from the controllers'
+    /// aim positions, whichever hand's slot holds the bow.
     fn headset_bow_aim(&self) -> Option<[f32; 2]> {
-        if headset::settings().seated()
-            || self.used_hand().is_none()
-            || self.held().is_none_or(|s| &*s.item != "minecraft:bow")
-        {
+        if self.used_hand().is_none() || self.headset_bow_slot().is_none() {
             return None;
         }
-        let string = headset::main_hand()?.grip.0;
-        let bow = headset::off_hand()?.grip.0;
+        let string = headset::main_hand()?.aim.0;
+        let bow = headset::off_hand()?.aim.0;
         let along = bow - string;
         (along.length() > 0.1).then(|| headset::direction_angles(along))
     }
@@ -841,18 +839,21 @@ impl Game<'_> {
                 .contains_key("minecraft:consumable")
         };
         let held = Held::of(&stack.item, block, food, map);
-        if held == Held::Bow
-            && let Some(drawn) = self.headset_drawn_bow_frame()
-        {
-            return drawn;
-        }
+        // The bow drawn with both hands is Vivecraft's (Visor has none): in the off hand's
+        // controller it is held as Vivecraft holds it, Visor or not, so the string shows where
+        // the arrow hand nocks (`BowTracker`'s string, along the bow hand's grip).
+        let off_controller = frame.left != headset::settings().left_handed();
+        let roomscale_bow = held == Held::Bow && off_controller && self.headset_holds_bow();
         // Visor draws the arm under every item (`renderWorldArm` before the item), a bow too: with
         // no arm the bow hangs in the air. Vivecraft's own bow model carries the hand.
         if (held != Held::Bow || self.visor_mechanics()) && self.headset_arm_shown() {
             runs.push((out.len() as u32, 0));
             self.headset_arm(frame.at, frame.left, attack, light, out);
         }
-        if self.visor_mechanics() {
+        if roomscale_bow && let Some(drawn) = self.headset_drawn_bow_frame() {
+            return drawn;
+        }
+        if self.visor_mechanics() && !roomscale_bow {
             return self.visor_item_matrix(frame, stack, model_3d, attack, state);
         }
         frame.at

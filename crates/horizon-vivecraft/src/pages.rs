@@ -243,6 +243,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Opt("reverseHands"),
             Entry::ResetOrigin,
             Entry::Page(PageId::Bindings),
+            Opt("horizonTwoHandedPlay"),
         ],
         PageId::Bindings => vec![
             Entry::Preset("quest_controls"),

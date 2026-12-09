@@ -1699,6 +1699,16 @@ pub const DEFS: &[Def] = &[
         default: "false",
         range: None,
     },
+    // Horizon only: in a world of one's own (single player, or the LAN host's), Visor's two-handed
+    // play, where the off hand holds a hotbar slot it picks with its own wheel: off, so the off
+    // hand holds the inventory's off-hand slot, as in vanilla and Vivecraft. A dedicated server's
+    // `server_settings.yml` still decides for its players.
+    Def {
+        key: "horizonTwoHandedPlay",
+        kind: Kind::Bool,
+        default: "false",
+        range: None,
+    },
     // Horizon only: the stereo world pass leaves out the sections its last occlusion tests did
     // not see (`cull::Cull::recall`): on, as measured on a Quest 3 (docs/quest-occlusion.md);
     // read when the renderer is made, `HORIZON_QUEST_OCCLUSION=0` or `1` wins.

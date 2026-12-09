@@ -2130,6 +2130,15 @@ pub const OPTS: &[OptInfo] = &[
         lang: "horizon.vr.server_analog_move",
     },
     OptInfo {
+        key: "horizonTwoHandedPlay",
+        name: "HORIZON_TWO_HANDED_PLAY",
+        decimals: 0,
+        on: "options.on",
+        off: "options.off",
+        class: "",
+        lang: "horizon.vr.two_handed_play",
+    },
+    OptInfo {
         key: "horizonMultiview",
         name: "HORIZON_MULTIVIEW",
         decimals: 0,

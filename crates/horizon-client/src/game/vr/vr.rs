@@ -1338,7 +1338,7 @@ impl Game<'_> {
             .riding
             .and_then(|id| self.boats.iter().find(|b| b.id == id))
             .map(|b| b.input[2]);
-        let bow = self.pad.headset.bow.notched();
+        let bow = self.pad.headset.bow.nocked();
         let vr = &mut self.pad.headset.vr;
         let now = vr.clock_ms();
         match forward {
@@ -1507,7 +1507,7 @@ impl Game<'_> {
         // `RunTracker`: arms swinging like running (the run-in-place free move mode).
         {
             let settings = headset::settings();
-            let bow = self.pad.headset.bow.notched();
+            let bow = self.pad.headset.bow.nocked();
             let vr = &mut self.pad.headset.vr;
             let active = vr.run.is_active(&settings, &flags, true, bow);
             let (histories, world, now) =

@@ -61,30 +61,40 @@ fn payload(p: &S2c) -> C {
 }
 
 impl Game<'_> {
-    /// The settings file of a dedicated server (`server_settings.yml` beside server.properties,
-    /// as `ServerConfig.onServerInit` does); other hubs run the defaults. A missing file is
-    /// written with the defaults, so it can be edited.
+    /// The settings file of a server (`server_settings.yml` beside server.properties, as
+    /// `ServerConfig.onServerInit` does; single player's and a LAN host's server thread read the
+    /// one in the game's folder); a hub without one runs the defaults. Read once a run of the
+    /// game, as the rest of this state. A missing file is written with the defaults, so it can
+    /// be edited. In a world of one's own (no server of its own, or the server thread of single
+    /// player and LAN, `serving`) two-handed play is the host's `horizonTwoHandedPlay`
+    /// (`ServerSettings::local_world`): the file Visor's defaults wrote turned it on, so the
+    /// off hand held some hotbar slot instead of the inventory's off-hand slot, and a headset
+    /// has no way to edit that file.
     fn visor_load_settings(&mut self) {
         if self.visor_server.loaded {
             return;
         }
         self.visor_server.loaded = true;
-        if self.options.dedicated.is_none() {
-            return;
-        }
-        let path = std::path::Path::new("server_settings.yml");
-        match std::fs::read_to_string(path) {
-            Ok(text) => {
-                let mut settings = ServerSettings::default();
-                settings.apply_text(&text);
-                self.visor_server.server.settings = settings;
-            }
-            Err(_) => {
-                let text = ServerSettings::default().to_file_text();
-                if let Err(e) = std::fs::write(path, text) {
-                    log::warn!("Visor: could not write {}: {e}", path.display());
+        if self.options.dedicated.is_some() {
+            let path = std::path::Path::new("server_settings.yml");
+            match std::fs::read_to_string(path) {
+                Ok(text) => {
+                    let mut settings = ServerSettings::default();
+                    settings.apply_text(&text);
+                    self.visor_server.server.settings = settings;
+                }
+                Err(_) => {
+                    let text = ServerSettings::default().to_file_text();
+                    if let Err(e) = std::fs::write(path, text) {
+                        log::warn!("Visor: could not write {}: {e}", path.display());
+                    }
                 }
             }
+        }
+        if self.options.dedicated.is_none() || self.serving.is_some() {
+            let two_handed = horizon_client::headset::settings().bool("horizonTwoHandedPlay");
+            self.visor_server.server.settings.two_handed_vr =
+                ServerSettings::local_world(two_handed).two_handed_vr;
         }
     }
 

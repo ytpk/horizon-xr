@@ -262,20 +262,28 @@ impl Game<'_> {
             .is_some_and(|p| p.auto_spin_attack_ticks > 0);
         let mut items = self.visible_hand_items();
         // Standing, a bow is held in the off hand's controller and the main
-        // one draws the string (Vivecraft's `BowTracker`).
-        let bow_in_off = vr_hands.is_some()
+        // one draws the string (Vivecraft's `BowTracker`): the main hand's bow
+        // moves there, the off hand's is there already.
+        let bow_slot = vr_hands.as_ref().and_then(|_| self.headset_bow_slot());
+        let bow_in_off = bow_slot == Some(Hand::Main)
             && items[0]
                 .as_ref()
                 .is_some_and(|s| &*s.item == "minecraft:bow");
         // Each controller shows its hand, whatever is in use (vanilla hides
         // the other hand while a bow is drawn).
         let shown = if vr_hands.is_some() { [true; 2] } else { shown };
+        // Vivecraft's `getBowOverride`: the main hand shows the arrows until one is nocked, which
+        // then sits on the bow's string (its model drawn as in use, below).
+        let nocked = bow_slot.is_some() && self.pad.headset.bow.nocked();
         if bow_in_off {
             items[1] = items[0].take();
-            // The main hand holds the arrow at the string.
-            if self.pad.headset.bow.notched() {
-                items[0] = Some(ItemStack::new("minecraft:arrow", 1));
-            }
+            items[0] = if nocked {
+                None
+            } else {
+                self.headset_bow_ammo_stack()
+            };
+        } else if bow_slot == Some(Hand::Off) && nocked {
+            items[0] = None;
         }
         let off_hand_empty = items[1].is_none();
         // Combat feel Legacy: a sword is held up while use is held, as 1.8.9's block looked.
@@ -445,8 +453,10 @@ impl Game<'_> {
             } else {
                 hand
             };
-            if controller.is_some()
-                && owner_hand == Hand::Main
+            // The bow in the off controller, from either hand's slot.
+            let roomscale_bow =
+                controller.is_some() && i == 1 && bow_slot.is_some_and(|slot| slot == owner_hand);
+            if roomscale_bow
                 && let Some(remaining) = self.headset_bow_remaining(owner.use_duration)
             {
                 owner.use_item_remaining_ticks = remaining;
@@ -454,6 +464,12 @@ impl Game<'_> {
             // The other hand may hold an equal stack: only the used
             // hand's item is in use, only the main hand's selected.
             owner.using_this_item &= used_hand == Some(owner_hand);
+            // A nocked arrow not yet drawn shows on the string: the bow as just drawn
+            // (`vivecraft$setItemInUseRemainingClient(stage0)` on a notch).
+            if roomscale_bow && nocked && !owner.using_this_item {
+                owner.using_this_item = true;
+                owner.use_item_remaining_ticks = owner.use_duration;
+            }
             if owner_hand == Hand::Off {
                 owner.is_selected = false;
                 owner.is_carried = false;
@@ -522,8 +538,9 @@ impl Game<'_> {
             }
             // A headset's hand holds the item as the right hand's
             // first-person view, as Vivecraft's does; Visor draws it with the third person
-            // hand transform of its own side (`THIRD_PERSON_*_HAND`).
-            let visor_hand = controller.is_some() && self.visor_mechanics();
+            // hand transform of its own side (`THIRD_PERSON_*_HAND`). The bow drawn with both
+            // hands is Vivecraft's, in Visor's play too (`headset_held`).
+            let visor_hand = controller.is_some() && self.visor_mechanics() && !roomscale_bow;
             let physical_left = left;
             let left = left && controller.is_none();
             // Seeded by the player id plus the context ordinal.
