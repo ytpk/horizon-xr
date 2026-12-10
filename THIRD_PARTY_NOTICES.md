@@ -282,17 +282,20 @@ licensed under the MIT license:
 ## Vivecraft
 
 `crates/horizon-vivecraft`, `crates/horizon-xr` and the files marked `SPDX-License-Identifier: LGPL-3.0-or-later`
-(in `crates/horizon-client/src/game/vr/`: `vr.rs`, `vr_keyboard.rs`, `vivecraft_net.rs`, `vivecraft_server.rs`,
-`headset.rs`, `headset_bow.rs`, `headset_hands.rs`, `headset_trackers.rs`; the thin glue that applies the
+(in `crates/horizon-client/src/game/vr/`: `vr.rs`, `vr_keyboard.rs`, `vr_radial.rs`, `vivecraft_net.rs`,
+`vivecraft_server.rs`, `headset.rs`, `headset_bow.rs`, `headset_hands.rs`, `headset_trackers.rs`; the thin glue that applies the
 ported logic sits in otherwise MIT files such as `mobs/anim.rs` (the VR player model), `game/items/shield.rs`,
 `game/mobs/creatures/`, `game/entities/boats/` (rowing and boat steering), `game/network/remote_vehicles.rs`
 (mount steering), `game/network/lan/` and `game/network/lan_actions/`; in
 `crates/horizon-client-render/src/`: `vr_options.rs`, and `options_ui.rs` for the radial menu and quick command
 pages) are a Rust port of parts of
 [Vivecraft](https://github.com/Vivecraft/VivecraftMod) (Copyright (c) Vivecraft contributors), commit
-`8b4d6b95a1891d9839f19b45c13e93415c02a31e` (mod 1.3.15, Minecraft 26.2). Vivecraft is licensed under the
+`8b4d6b95a1891d9839f19b45c13e93415c02a31e` (mod 1.3.15, Minecraft 26.2); the radial menu in the headset
+(`vr_radial.rs`, and the `radialShowItems` setting) follows its `Multiloader-26.3` branch at commit
+`d59319063068718fb358c348b7cd29c271021119`. Vivecraft is licensed under the
 GNU Lesser General Public License v3 (or later); the text is in `crates/horizon-vivecraft/LICENSE-LGPL-3.0`
-(and `crates/horizon-xr/LICENSE-LGPL-3.0`). The rest of Horizon stays MIT. A build that includes these
+(and `crates/horizon-xr/LICENSE-LGPL-3.0`). The rest of Horizon is LGPL-3.0-or-later (`LICENSE`; code merged
+before 2026-11-15 also stays available under MIT). A build that includes these
 crates is distributed under the terms of the LGPL for their code: the complete source is in this
 repository, and you may modify and relink it.
 
@@ -319,7 +322,8 @@ setting overrides, and Vivecraft's language strings (`vivecraft.options.*`, `viv
 [VisorPlugin](https://github.com/VisorModStudio/VisorPlugin), commit `b4f3fc8be0e67f517c3e98c07ac1b5510eaf3d24`
 (0.2.0alpha). Visor is licensed under the Mozilla Public License 2.0; the text is in
 `crates/horizon-visor/LICENSE-MPL-2.0`. The copyright holders and the Visor authors gave their permission for
-this fork. The rest of Horizon stays MIT (and the Vivecraft files LGPL). The MPL covers the files that hold
+this fork. The rest of Horizon is LGPL-3.0-or-later, with code merged before 2026-11-15 also under MIT (and the
+Vivecraft files LGPL). The MPL covers the files that hold
 Visor's code: they stay MPL, their source is in this repository, and notices must be kept.
 
 Ported: the `visor:channel` network protocol (version 5): all payloads and pose buffers, `VRServerSettings` and the
@@ -344,29 +348,30 @@ The Meta Quest build bundles the [OpenXR loader](https://github.com/KhronosGroup
 ## OpenJDK 25 (the Java runtime inside the Quest APK)
 
 The Quest APK bundles a Java runtime (`assets/horizon-jre.zip`, built by `packaging/quest/build_jre.sh`) that runs the
-Minecraft game files on the headset. It is OpenJDK 25.0.5, built for Android by the
-[Termux](https://github.com/termux/termux-packages) project (package `openjdk-25_25.0.5-1_aarch64.deb`; URL and SHA-256 in
+Minecraft game files on the headset. It is OpenJDK 25.0.5.1, built for Android by the
+[Termux](https://github.com/termux/termux-packages) project (package `openjdk-25_25.0.5.1_aarch64.deb`; URL and SHA-256 in
 `build_jre.sh`), with the module set cut down by `jlink`. Horizon changes nothing in OpenJDK itself.
 OpenJDK is licensed under the GNU General Public License version 2 with the Classpath Exception. The license texts
 (`LICENSE`, `ASSEMBLY_EXCEPTION`, `ADDITIONAL_LICENSE_INFO`) are in the runtime image under `legal/`.
 
 Source offer: the corresponding source is the OpenJDK 25 source, <https://github.com/openjdk/jdk25u> (tag
-`jdk-25.0.5-ga`, please check the exact tag name), with the Android patches and build recipe of Termux:
-<https://github.com/termux/termux-packages/tree/master/packages/openjdk-25>. If those links stop working, ask in
-this repository's issues and the source will be provided.
+`jdk-25.0.5.1-ga`, commit `d748fac9683a`), with the Android patches and build recipe of Termux at the commit that
+built this package: <https://github.com/termux/termux-packages/tree/1aff0f705e7af17636f90fba33b0e30d6f1acd50/packages/openjdk-25>.
+If those links stop working, ask in this repository's issues and the source will be provided.
 
 ## Termux zlib and libandroid-spawn
 
 The runtime image also holds two libraries from Termux packages (versions and SHA-256 in `build_jre.sh`):
 `libz.so.1` from `zlib_1.4` (the zlib license) and `libandroid-spawn.so` from `libandroid-spawn_0.3`
-(Copyright (C) 2017 The Android Open Source Project; a BSD-style license, its text is in the package at
-`share/doc/libandroid-spawn/LICENSE`; the exact BSD variant: to verify).
+(Copyright (C) 2017 The Android Open Source Project; the BSD-2-Clause license). Their license texts are in the
+runtime image, at `legal/zlib/copyright` and `legal/libandroid-spawn/LICENSE`.
 
 ## LLVM libc++ (`libc++_shared.so`)
 
-`libc++_shared.so` from the Android NDK (r30 beta/`30.0.16248370`) is placed in the runtime image, and in the APK's `lib/` when the
-native library needs it. libc++ is licensed under Apache-2.0 with LLVM exceptions
-(<https://libcxx.llvm.org/>).
+`libc++_shared.so` from the Android NDK the build uses (the README installs r29, `29.0.14206865`; 0.1.0 was built with
+r30, `30.0.16248370`) is placed in the runtime image, and in the APK's `lib/` when the native library needs it.
+libc++ is licensed under Apache-2.0 with LLVM exceptions (<https://libcxx.llvm.org/>); the NDK's LLVM notice, which
+holds that license text, is in the runtime image at `legal/libc++/NOTICE`.
 
 ## qrcodegen
 

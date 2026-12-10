@@ -148,7 +148,8 @@ pub fn place_screen(
 }
 
 /// `RadialHandler.orientOverlay`: the radial menu opens 0.6 m ahead of the controller that
-/// opened it in hold mode (`radialModeHold`), else 1 m ahead of the head, facing it.
+/// opened it in hold mode (`radialModeHold`), else 1 m ahead of the head, facing it. It is as
+/// large as Vivecraft draws it: its quad, 1.5 m wide (`GuiHandler.GUI_SCALE` 1 in play).
 pub fn place_radial(s: &VrSettings, hmd: &RoomPose, controller: &RoomPose) -> Placement {
     let (pose, distance) = if s.bool("radialModeHold") {
         (controller, 1.2)
@@ -161,7 +162,7 @@ pub fn place_radial(s: &VrSettings, hmd: &RoomPose, controller: &RoomPose) -> Pl
     Placement {
         pos: pose.pos + offset,
         rot: Quat::from_rotation_y(yaw) * Quat::from_rotation_x(pitch),
-        scale: 1.0,
+        scale: vivecraft_scale(1.0),
         local: Vec3::ZERO,
     }
 }
@@ -375,6 +376,11 @@ mod tests {
             "{}",
             p.pos
         );
+        // Vivecraft's quad: 1.5 m wide.
+        assert!((p.width() - 1.5).abs() < 1e-5, "{}", p.width());
+        // The ray of the hand that opened it meets it in its middle.
+        let uv = cursor_uv(&p, &hand, 9.0 / 16.0);
+        assert!((uv - Vec2::splat(0.5)).length() < 1e-5, "{uv}");
         s.set_bool("radialModeHold", false);
         let p = place_radial(&s, &head(), &hand);
         assert!(

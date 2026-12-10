@@ -43,7 +43,8 @@ Open **VR Settings → Controls → Quest controller bindings**. Bindings are st
 existing `vivecraft-client-config.json` file and apply without restarting the XR session.
 
 - Jump, main/off-hand attack, main/off-hand use, inventory, drop, swap, chat, keyboard,
-  sneak, sprint, both hotbar wheels and the game menu can be rebound or unbound.
+  sneak, sprint, both hotbar wheels and the game menu can be rebound or unbound. Vivecraft's
+  radial menu has a binding too (**Radial menu**), with no button by default.
 - Sources are the main/off-hand triggers, grips, lower/upper face buttons and stick clicks.
   Main/off follow the handedness setting. Off-hand attack requires two-handed mode.
 - Movement and turning sticks can be selected separately.

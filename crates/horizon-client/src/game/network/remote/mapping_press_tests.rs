@@ -314,6 +314,42 @@ fn opening_a_screen_releases_mod_holds() {
     });
 }
 
+/// A mod's hold on sneak or sprint lasts as long as the mapping: a mod that lets go of sneak lets go
+/// of the Shift it held (with the toggle option off the release sets the mapping up, with it on a
+/// second press flips it up), and whatever else sets the mapping up ends the hold too, the stick's
+/// toggle-sneak or a pad's release of sprint (`KeyMapping.isDown` is one state). The Mod hold used
+/// to stay until a screen opened.
+#[test]
+#[ignore = "daily"]
+fn a_mods_hold_on_sneak_or_sprint_ends_with_the_mapping() {
+    with_pressing_game(|game, _, _| {
+        let shift = winit::keyboard::KeyCode::ShiftLeft;
+        game.set_mapping_down("key.sneak", true).unwrap();
+        assert!(game.keys.held_by(&shift, horizon_client::held::Source::Mod));
+        game.set_mapping_down("key.sneak", false).unwrap();
+        assert!(!game.keys.raw(&shift));
+        game.settings.toggle_crouch = true;
+        game.set_mapping_down("key.sneak", true).unwrap();
+        assert!(game.keys.raw(&shift));
+        game.set_mapping_down("key.sneak", true).unwrap();
+        assert!(!game.keys.raw(&shift));
+        game.settings.toggle_crouch = false;
+        game.set_mapping_down("key.sneak", true).unwrap();
+        game.toggles.pad_toggle(0, false);
+        game.sync_toggle(0);
+        assert!(!game.toggles.is_down(0));
+        assert!(!game.keys.raw(&shift), "the stick stood the player up");
+        // A pad's release of sprint (the Quest's auto-sprint) ends a mod's sprint too.
+        let control = winit::keyboard::KeyCode::ControlLeft;
+        let pad = horizon_client::held::Source::Pad;
+        game.set_mapping_down("key.sprint", true).unwrap();
+        game.mapped_key(control, true, false, control, pad).unwrap();
+        game.mapped_key(control, false, false, control, pad).unwrap();
+        assert!(!game.toggles.is_down(1));
+        assert!(!game.keys.raw(&control), "the pad's release ended the mod's sprint");
+    });
+}
+
 /// `Gui.handleKeybinds` opens the chat screen from key.chat (T) and key.command (`/`) only: no
 /// vanilla `KeyMapping` defaults to Enter, and a key with no mapping reaches the client unchanged,
 /// so Enter in play must leave the world as it is (#20879).

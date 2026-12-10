@@ -18,6 +18,8 @@ impl Game<'_> {
         keybinds::key_code(self.settings.keys.get(mapping))
             .is_some_and(|k| self.physical_keys.contains(&k))
             || self.input_holds(mapping)
+            // A headset's radial menu button that holds it (Highlight Players, the activators).
+            || self.vr_radial_holds(mapping)
     }
 
     /// `CreativeModeInventoryScreen.selectTab` on the HOTBAR tab: each saved

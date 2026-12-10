@@ -136,6 +136,14 @@ pub const DEFS: &[Def] = &[
         default: "NONE",
         range: None,
     },
+    // Vivecraft's radial menu (`keyRadialMenu`, the right B of its Touch layout): free by
+    // default here, where B jumps as Visor's layout has it.
+    Def {
+        key: "questBindRadial",
+        kind: Kind::Enum(QUEST_BUTTON),
+        default: "NONE",
+        range: None,
+    },
     Def {
         key: "questBindSneak",
         kind: Kind::Enum(QUEST_BUTTON),
@@ -1030,6 +1038,12 @@ pub const DEFS: &[Def] = &[
     },
     Def {
         key: "radialRepeat",
+        kind: Kind::Bool,
+        default: "true",
+        range: None,
+    },
+    Def {
+        key: "radialShowItems",
         kind: Kind::Bool,
         default: "true",
         range: None,

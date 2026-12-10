@@ -5,15 +5,55 @@ Target: Vivecraft 1.3.15 (commit `8b4d6b95a1891d9839f19b45c13e93415c02a31e`, Min
 
 Licensing (decided by the maintainer; it overrides the LGPL ban in CONTRIBUTING.md for this fork): Vivecraft is
 LGPL-3.0-or-later. Derived code lives in `crates/horizon-vivecraft` and `crates/horizon-xr` (both
-`license = "LGPL-3.0-or-later"` with `LICENSE-LGPL-3.0`), and in files of MIT crates that carry an SPDX
-`LGPL-3.0-or-later` header naming the Vivecraft sources they port (`horizon-client/src/game/{vr,vivecraft_net,
-vivecraft_server,headset,headset_bow,headset_radial,headset_hands,headset_trackers}.rs`,
-`horizon-client-render/src/vr_options.rs`). `horizon-quest` holds no derived code and stays MIT; hooks in
-`horizon-client-input` (`headset.rs`) stay MIT. See `THIRD_PARTY_NOTICES.md`.
+`license = "LGPL-3.0-or-later"` with `LICENSE-LGPL-3.0`), and in files of other crates that carry an SPDX
+`LGPL-3.0-or-later` header naming the Vivecraft sources they port (`horizon-client/src/game/vr/{vr,vr_keyboard,
+vr_radial,vivecraft_net,vivecraft_server,headset,headset_bow,headset_hands,headset_trackers}.rs`,
+`horizon-client-render/src/vr_options.rs`). `horizon-quest` holds no derived code and, like the hooks in
+`horizon-client-input` (`headset.rs`), has the workspace's licence (LGPL-3.0-or-later since official Horizon's move
+of 2026-11-15). See `THIRD_PARTY_NOTICES.md`.
 
 Status words: **ported** (compiles, unit tested against the Java byte layouts or math), **ported-untested**
 (compiles, needs a device or a Vivecraft server), **todo**, **skipped** (reason).
 
+
+## The radial menu in the headset (2026-12-09)
+
+Vivecraft's `RadialHandler`, `GuiRadial` and `TwoHandedScreen` in `game/vr/vr_radial.rs` (layout and the repeat rule in
+`horizon-vivecraft/src/radial.rs`, placement in `gui.rs::place_radial`), from Vivecraft's Multiloader-26.3 branch
+(commit `d59319063068`, newer than the 1.3.15 the rest of this port follows: `radialShowItems` comes from it). Status: ported-untested (unit tests for the
+layout against Vivecraft's float maths, the repeat rule, the binding names and the settings pages; no device yet).
+
+- **Opening**: the Quest binding **Radial menu** (`questBindRadial`, VR Settings > Controls > Quest controller
+  bindings). It has no button by default: B jumps in this fork's Visor layout. It opens only in play (no screen open,
+  not seated), as `setOverlayShowing` does; a screen, the menu button or seated play closes it.
+- **Where**: a panel of its own (`headset::OVERLAY_RADIAL`), 1.5 m wide like Vivecraft's quad, fixed in the room where
+  it opened: 0.6 m along the opening controller's aim in hold mode, 1 m ahead of the head in press mode
+  (`orientOverlay`). The game goes on behind it (the player keeps moving and turning); the HUD hides while it shows.
+- **Buttons**: `vrRadialButtons` (8 by default, up to 14) slots of `vrRadialItems`, laid out as `GuiRadial.init` lays
+  them out at the largest GUI scale (427 x 240 GUI pixels). While a pointing hand's grip is held the ring shows
+  `vrRadialItemsAlt`. A slot without a binding Horizon can run shows no button (the handheld camera, the debug
+  crash and F3 itself); `radialShowItems` (default on) labels the hotbar slots with their item. The page Radial
+  Menu... says where to give the menu a button.
+- **Clicking**: both hands point with a ray. Hold mode (`radialModeHold`, default): letting go of the button clicks
+  what the opening hand points at, and a tap shorter than 500 ms repeats the last click (`radialRepeat`). Press
+  mode: a trigger clicks, the button closes it; a radial key on a trigger or grip clicks or shows the other set while
+  its hand points at the ring. While a hand points at the ring its trigger is the ring's (`isPriorityOnController`):
+  it neither attacks nor uses, even before it is pressed (a trigger already held as the ray comes onto the ring, as
+  when mining, stays the game's until it is let go), and when its click opens a screen the press clicks nothing
+  there. A grip that shows the other set opens no hotbar wheel. The press that opens the ring only opens it.
+- **What a button runs**: the held bindings (move, jump, sneak, sprint, player list, Highlight Players, the toolbar
+  activators) stay down until clicked again (`holdBinding`; a second click also lets go of a sneak or sprint that
+  the toggle option or the stick's toggle-sneak holds; whatever else sets the binding up ends the hold, as
+  Vivecraft's `VRInputAction.tick` does: the stick's toggle-sneak, or the stick's auto-sprint as it lets go); the
+  others are pressed once (a gameplay mapping's click, the
+  screenshot, cinematic camera, fullscreen and debug screen actions, a debug binding's F3 combination, the
+  spectator menu, or the binding's key).
+  Vivecraft's keys: rotate left and right (by `vrWorldRotationIncrement`; at 0, smooth turning until clicked
+  again), quick torch (the first torch on the hotbar is used where the main hand aims, then the slot comes back),
+  the player list (shown until pressed again), Quick Command 1 to 12 (`/` runs a command, else a chat message).
+  The handheld camera has no button.
+- **Settings**: VR Settings > Controls lists Radial Menu... (slots, sets, count, and Radial Menu Settings...: mode,
+  repeat, Show Hotbar Items) and Quick Commands....
 
 ## Round 4: keyboards, the radial menu, vehicles, server gaps
 
@@ -31,7 +71,7 @@ horizon-client; unit tests of horizon-vivecraft (134), the options UI (68), and 
 | Pointer keyboard (`GuiKeyboard`) | not ported; Horizon's own on-screen keyboard (pad) stays for `physicalKeyboard` off and seated | Vivecraft's differs (a 13-column grid on a second panel); a second panel needs a second XR swapchain in the platform layer, which this round did not touch |
 | Keyboard cut/copy, layout selection screen, layout and theme editors, `keyboardPressBinds`, the CUSTOM theme file, the toggle binding (long Y) | not ported | |
 | Menu room | not ported | `renderJrbuddasAwesomeMainMenuRoomNew` only shows when `menuWorldFallbackPanorama` is off; the default (on) is the panorama, which works. The menu world (`.mmw` snapshots/generation) is not ported. Both need geometry in the title pass, which the XR title path does not take |
-| `GuiRadialConfiguration`, `GuiRadialItemsList`, `GuiRadial` (item sets) | `horizon-vivecraft/src/radial.rs`, `options_ui.rs` (`Page::VrRadial`) | ported-untested. The ring is built from `vrRadialItems` (main set) or `vrRadialItemsAlt` (while a grip is held, Vivecraft's shift) with `vrRadialButtons` slots; any slot holding a binding Horizon knows shows (width grows with the label). A slot runs: rotate left/right, quick torch, `vivecraft.key.quickcommandN`, or the key/mouse button the game's binding is on (`key.*`). Handheld camera and player list do nothing. Config page: Options > Horizon Settings > VR Settings > Radial Menu...: a button per slot that cycles through the actions (no selection screen), the main/alternate set, the button count, reset, a link to the radial settings |
+| `GuiRadialConfiguration`, `GuiRadialItemsList`, `GuiRadial` (item sets) | `horizon-vivecraft/src/radial.rs`, `options_ui.rs` (`Page::VrRadial`) | ported-untested. The ring is built from `vrRadialItems` (main set) or `vrRadialItemsAlt` (while a grip is held, Vivecraft's shift) with `vrRadialButtons` slots; any slot holding a binding Horizon knows shows (width grows with the label). A slot runs: rotate left/right, quick torch, `vivecraft.key.quickcommandN`, or the key/mouse button the game's binding is on (`key.*`). Handheld camera and player list did nothing then (today's ring: see the radial section above). Config page: VR Settings > Controls > Radial Menu... (reachable since 2026-12-09): a button per slot that cycles through the actions (no selection screen), the main/alternate set, the button count, reset, a link to the radial settings |
 | `GuiQuickCommandEditor` | `Page::VrQuickCommands` | ported-untested. Click a command, type it in the box (the settings-search box is reused), leave the page to save; `/` commands run, others are said in chat. The commands are run from a radial slot `Quick Command N` |
 | Controller binding remap screen (`GuiVRControls`) | not ported | Vivecraft's lists SteamVR actions; on OpenXR Horizon's own controller binds page is the screen |
 | `AimFixHandler` scope | `lan.rs` (`vr_aim_packet`), `guest_vr_aim` | only UseItem, UseItemOn and PlayerAction packets use the hand's aim now |
@@ -54,7 +94,8 @@ keeps `physicalKeyboard: false` and `autoOpenKeyboard: OFF`: delete `vivecraft-c
    held) shifts one letter, two taps stick it, Backspace, Enter, arrows, Esc and Paste work; Switch changes layout only with
    `keyboardLayoutOrder` listing more than one (edit the JSON: `"custom\nen_us\nru_ru"`). Keyboard Settings: scale and theme
    change it. If keys are not hit, the tip is the controller's aim pose origin: report how far off it is.
-2. Radial menu (B): the default eight actions appear as before; Options > ... > Radial Menu...: change a slot, close, open the ring
+2. Radial menu (on the Radial menu binding, unbound by default): the default slots appear as before (seven buttons: the
+   handheld camera's slot has none); Options > ... > Radial Menu...: change a slot, close, open the ring
    (holding a grip shows the alternate set); a slot set to `Drop Selected Item`, `Inventory`, `Quick Command 1` works.
 3. Quick Commands...: select one, type, back out; the radial slot sends it.
 4. Boat: forward on the stick points the boat where the off controller points (tank controls if Vehicle Rotation is on);
@@ -72,7 +113,7 @@ keeps `physicalKeyboard: false` and `autoOpenKeyboard: OFF`: delete `vivecraft-c
    multi-draw off on Adreno, no crash joining a world; head height right.
 2. Options > Horizon Settings > VR Settings: every page opens, values change, the JSON is written, Reset Origin and Calibrate
    Height work, no raw lang keys; Radial Menu... and Quick Commands... open.
-3. Turning (snap 45 by default), screens 1 m ahead, chat higher, HUD on the wrist, hotbar touch, radial ring with B.
+3. Turning (snap 45 by default), screens 1 m ahead, chat higher, HUD on the wrist, hotbar touch, radial ring on its binding.
 4. Hands and items (round 3 list): arms from the controllers, tools along the ray, bow in the off hand, map held up, shield on the
    forearm, grey boxes with a screen/ring/keyboard open.
 5. Typing with the keyboard (round 4 list) in chat, on a sign and in the world-name box.
@@ -169,7 +210,7 @@ pointer keyboard remains. The title's panorama around the eyes is Vivecraft's ow
 ### 8. Polish
 
 Teleport onto water and lava: `GameTeleport::fluid_surface` adds the fluid's top to the arc's ray (`Fluid.ANY`).
-Radial menu configuration and quick commands: no editors (defaults only).
+Radial menu configuration and quick commands: no editors then (round 4 added them).
 
 ### What the tester checks (round 3, in this order)
 
@@ -246,9 +287,9 @@ cap, render distance 8) was left as it was, except where noted under "Decisions"
 | `TeleportTracker` (Arc style), `VRMovementStyle` Arc | `trackers/teleport.rs`, `vr_teleport_*`, `vr_tick` | ported-untested | off trigger held draws an arc (green = valid), release teleports; limits from the server/settings; with a Vivecraft server the teleport packet is sent, on a vanilla server teleporting is off (Vivecraft's `noTeleportClient`) and the off trigger walks forward |
 | `InteractiveHotbarModule` | `gui.rs::touched_hotbar_slot`, `horizon-xr` (sets `hud_slot`), `headset_hud_slots` | ported-untested | with "Touch hotbar" on, the main hand at the HUD's hotbar picks a slot |
 | `GuiHandler` placement (screens, chat, containers over blocks, HUD head/hand/wrist, cursor mapping) | `gui.rs`, `horizon-xr/src/{panel,lib}.rs` | ported-untested | screens open 1 m ahead at eye height (1.5 m wide), chat higher, containers above their block, HUD on the wrist (default), hand or head; the pointer hits what it points at |
-| `RadialHandler`, `GuiRadial` | `gui.rs::place_radial`, `headset_radial.rs` | ported-untested (handheld camera and player list items do nothing) | B held opens the ring at the hand, letting go picks; a quick tap repeats the last pick |
+| `RadialHandler`, `GuiRadial`, `TwoHandedScreen` | `gui.rs::place_radial`, `game/vr/vr_radial.rs` | ported-untested (the handheld camera has no button) | the Radial menu binding held opens the ring at the hand, letting go picks; a quick tap repeats the last pick |
 | Crosshair (`VREffectsHelper.shouldRenderCrosshair`, `extractCrosshairState`) | `crosshair.rs`, `headset_pointer_lines` | ported-untested (drawn as two lines, not the sprite) | crosshair lies on the hit face, scales with distance if set |
-| Touch default bindings (`oculus_defaults.json`) | `horizon-xr/src/lib.rs` | ported-untested | right trigger attack, A use, B radial, X inventory, Y pause, left stick move + click jump, right stick turn + click sneak, left trigger teleport, grips previous/next hotbar slot |
+| Touch default bindings (`oculus_defaults.json`) | `horizon-xr/src/lib.rs` | ported-untested, then replaced | right trigger attack, A use, B radial, X inventory, Y pause, left stick move + click jump, right stick turn + click sneak, left trigger teleport, grips previous/next hotbar slot. The defaults are now Visor's layout (B jumps, see `docs/visor-port.md`) and every action can be rebound (`questBind*`); the radial menu has no button by default |
 | `ServerOverrides` and `SETTING_OVERRIDE` | `overrides.rs`, `vivecraft_net.rs` | ported (tests), applied to the headset's settings | a server's teleport limits show on the Teleport page |
 | Server actions (`Teleport`, `FoodExhaustion`, `ResetFall`, `CrawlPose`, `Message`) | `vivecraft_server.rs` | ported-untested | a guest's teleport/climb exhaustion work on the hub |
 | Debug axes (`renderDeviceAxes`, `renderVrPlayerAxes`) | `vr_axes_lines` | ported | other VR players' head and hands as axes where their poses say |
@@ -266,7 +307,7 @@ cap, render distance 8) was left as it was, except where noted under "Decisions"
   `physicalKeyboard = false` mode) stays; `physicalKeyboard` defaults to false here.
 - **Menu room / menu world**: not started (no world rendering behind the title).
 - **Remote VR bodies**: drawn since round 3 (see above); `renderVrPlayerAxes` still draws the axes.
-- **Radial menu configuration, quick commands, controller binding editor, keyboard layout editor, mixed reality,
+- **Controller binding editor, keyboard layout editor, mixed reality,
   mirror, external camera, FBT, server settings screen**: no editors; the data stays at the defaults.
 - OpenVR/SteamVR, mixed reality, desktop mirror, the non-VR mode: out of scope.
 
@@ -294,7 +335,7 @@ cap, render distance 8) was left as it was, except where noted under "Decisions"
    and Calibrate Height work, labels are Vivecraft's.
 3. Turning: snap 45 per flick (HUD and screens unaffected), smooth when the increment is set to Smooth.
 4. HUD on the wrist (default), hand and head; screens 1 m ahead; chat higher; chest screens over the block.
-5. Radial menu: hold B, point, release.
+5. Radial menu: bind Radial menu (Controls > Quest controller bindings), hold it, point, release; a tap repeats.
 6. Crouch to sneak, quick rise to jump (check thresholds with Calibrate Height), backpack swap.
 7. Swing a sword at a mob and a pickaxe at stone; bow (nock, draw, release); eat; spyglass at the eye; swim.
 8. Teleport on a Vivecraft server (Paper plugin or Fabric mod): arc colours, limits, the position the server

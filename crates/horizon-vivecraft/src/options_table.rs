@@ -96,6 +96,15 @@ pub const OPTS: &[OptInfo] = &[
         lang: "horizon.vr.questBindKeyboard",
     },
     OptInfo {
+        key: "questBindRadial",
+        name: "QUESTBINDRADIAL",
+        decimals: -2,
+        on: "options.on",
+        off: "options.off",
+        class: "questbinding",
+        lang: "horizon.vr.questBindRadial",
+    },
+    OptInfo {
         key: "questBindSneak",
         name: "QUESTBINDSNEAK",
         decimals: -2,
@@ -1417,6 +1426,15 @@ pub const OPTS: &[OptInfo] = &[
         off: "options.off",
         class: "",
         lang: "vivecraft.options.RADIAL_REPEAT",
+    },
+    OptInfo {
+        key: "radialShowItems",
+        name: "RADIAL_SHOW_ITEMS",
+        decimals: -2,
+        on: "options.on",
+        off: "options.off",
+        class: "",
+        lang: "vivecraft.options.RADIAL_SHOW_ITEMS",
     },
     OptInfo {
         key: "vrRadialButtons",

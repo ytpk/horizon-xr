@@ -102,11 +102,14 @@ impl Game<'_> {
         if self.toggles.is_down(slot) {
             self.keys.insert(key);
         } else {
-            // The keyboard's and the pad's hold go; a headset's room that holds the key because the
-            // head is low (`Source::Room`) is not the toggle's to drop, and `heal_hold_latches`
-            // runs this every loop.
+            // The keyboard's, the pad's and a mod's hold go (`KeyMapping.isDown` is one state, so
+            // whatever sets the mapping up ends a `set_mapping_down` hold too; official Horizon
+            // removes every hold here). A headset's room that holds the key because the head is
+            // low (`Source::Room`) is not the toggle's to drop, and `heal_hold_latches` runs this
+            // every loop.
             self.keys.release(&key, Source::Keyboard);
             self.keys.release(&key, Source::Pad);
+            self.keys.release(&key, Source::Mod);
         }
     }
     pub(super) fn update_modifiers(&mut self, state: winit::keyboard::ModifiersState) {

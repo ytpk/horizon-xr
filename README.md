@@ -191,13 +191,16 @@ cannot be cancelled; hand and body tracking are untested on a device; there is n
 
 ## Credits and licenses
 
-- [Horizon](https://gitlab.com/horizon-rust/horizon) by Ludovic Marie and contributors, MIT.
+- [Horizon](https://gitlab.com/horizon-rust/horizon) by Ludovic Marie and contributors, LGPL-3.0-or-later since
+  2026-11-15 (code merged before then also stays available under MIT).
 - [Visor](https://github.com/VisorModStudio/Visor) by Phoenix-Ra and contributors, MPL-2.0 (ported with permission).
 - [Vivecraft](https://github.com/Vivecraft/VivecraftMod) by Vivecraft contributors, LGPL-3.0-or-later (ported with permission).
 - [OpenJDK](https://openjdk.org/) 25 (GPLv2 + Classpath Exception), built by [Termux](https://github.com/termux/termux-packages);
   Khronos OpenXR loader (Apache-2.0); qrcodegen (MIT); Geist, Bricolage Grotesque and Pixelify Sans fonts (OFL 1.1).
 
-License summary: the Horizon code is MIT (`LICENSE`); `crates/horizon-visor` and files marked MPL-2.0 are MPL-2.0
+License summary: the Horizon code is LGPL-3.0-or-later (`LICENSE`), and code merged before 2026-11-15 also stays
+available under MIT (`LICENSES/MIT.txt`); the fork's `horizon-quest-launcher` and `horizon-jvm` crates are MIT;
+`crates/horizon-visor` and files marked MPL-2.0 are MPL-2.0
 (`crates/horizon-visor/LICENSE-MPL-2.0`); the Vivecraft-derived crates are LGPL-3.0 (`crates/horizon-vivecraft/LICENSE-LGPL-3.0`,
 `crates/horizon-xr/LICENSE-LGPL-3.0`). Full texts, versions and source offers: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
@@ -212,7 +215,8 @@ License summary: the Horizon code is MIT (`LICENSE`); `crates/horizon-visor` and
 в браузере приложение называется Minecraft для Nintendo Switch. Это публичный ID приложения Microsoft,
 а не регистрация PrismarineJS или форка. Собственный одобренный Azure ID можно указать отдельно;
 пустое значение отключает вход. ID Horizon использовать нельзя. Проверка покупки Java Edition сохраняется.
-Лицензии: Horizon MIT, Visor MPL-2.0, Vivecraft LGPL-3.0, OpenJDK GPLv2 + Classpath Exception; подробности в `THIRD_PARTY_NOTICES.md`.
+Лицензии: Horizon LGPL-3.0-or-later (код, влитый до 15.11.2026, также под MIT), Visor MPL-2.0, Vivecraft LGPL-3.0,
+OpenJDK GPLv2 + Classpath Exception; подробности в `THIRD_PARTY_NOTICES.md`.
 Не одобрено Mojang, Microsoft или Meta.
 
 Upstream update branch: [integration notes and headset checks](docs/quest-upstream-integration.md).

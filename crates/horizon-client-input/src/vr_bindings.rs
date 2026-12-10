@@ -25,6 +25,27 @@ pub fn held(settings: &VrSettings, action: &str, hands: [HandButtons; 2], menu: 
     value(settings, action, hands, menu) > 0.5
 }
 
+/// The hand (0 main, 1 off) whose controller carries `action`'s button
+/// (`MCVR.findActiveBindingControllerType`), none when it is unbound.
+pub fn hand(settings: &VrSettings, action: &str) -> Option<usize> {
+    let source = settings.enum_name(action);
+    if source.starts_with("MAIN_") {
+        Some(0)
+    } else if source.starts_with("OFF_") {
+        Some(1)
+    } else {
+        None
+    }
+}
+
+/// The virtual pad's button for a vanilla action a Quest binding presses: the one the action
+/// sits on by default (`gamepad::ACTIONS`), which the game's pad routing runs as that action.
+/// Official Horizon moves them now and then (drop left B for the D-pad's down, chat the
+/// D-pad's right, which now opens its stick-driven radial), so they are looked up, not fixed.
+pub fn pad_button(action: &str) -> Option<crate::gamepad::Button> {
+    crate::gamepad::PadSettings::default_of(action)
+}
+
 /// A UI / bow grab consumes physical triggers only, not other rebound buttons.
 pub fn uncaptured_value(
     settings: &VrSettings,
@@ -43,6 +64,39 @@ pub fn uncaptured_value(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_binding_names_the_hand_its_button_is_on() {
+        let mut settings = VrSettings::default();
+        assert_eq!(hand(&settings, "questBindRadial"), None);
+        settings.set("questBindRadial", "MAIN_SECONDARY");
+        assert_eq!(hand(&settings, "questBindRadial"), Some(0));
+        settings.set("questBindRadial", "OFF_STICK");
+        assert_eq!(hand(&settings, "questBindRadial"), Some(1));
+        assert_eq!(hand(&settings, "questBindMenu"), Some(1));
+    }
+
+    #[test]
+    fn the_actions_quest_bindings_press_sit_on_pad_buttons_of_their_own() {
+        let actions = [
+            "key.jump",
+            "key.inventory",
+            "key.drop",
+            "key.swapOffhand",
+            "key.chat",
+            "key.sprint",
+            "key.sneak",
+        ];
+        let radial = pad_button(crate::gamepad::RADIAL);
+        let mut seen = Vec::new();
+        for action in actions {
+            let button = pad_button(action).unwrap_or_else(|| panic!("{action} has no button"));
+            assert!(!seen.contains(&button), "{action} shares {button:?}");
+            assert_ne!(Some(button), radial, "{action} would open the pad's radial");
+            seen.push(button);
+        }
+    }
+
     #[test]
     fn captured_triggers_do_not_suppress_other_hands_or_rebound_face_buttons() {
         let mut settings = VrSettings::default();

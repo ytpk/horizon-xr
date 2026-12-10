@@ -127,7 +127,8 @@ impl Game<'_> {
                     let option = [self.settings.toggle_crouch, self.settings.toggle_sprint][slot];
                     self.toggles.0[slot].set_down(down, option);
                     self.sync_toggle(slot);
-                    // The mod holds it, whatever the keyboard's modifier says (`heal_hold_latches`).
+                    // The mod holds it, whatever the keyboard's modifier says (`heal_hold_latches`);
+                    // `sync_toggle` lets go of it once the mapping is up.
                     if self.toggles.is_down(slot) {
                         self.keys.press(key, Source::Mod);
                     }

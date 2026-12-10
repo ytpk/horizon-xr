@@ -81,7 +81,8 @@ pub(super) fn upright_panel(origin: Vec3, forward: Vec3, distance: f32) -> (Vec3
 
 impl Game<'_> {
     /// Once per frame, standing in a headset: the overlay panels the frame shows and what each
-    /// draws (`[hand overlay, chat, screen handles]`), or none (and the headset is told so).
+    /// draws (`[hand overlay, chat, screen handles, keyboard, off-hand overlay, radial menu]`), or
+    /// none (and the headset is told so).
     pub(super) fn headset_overlay(
         &mut self,
         size: [u32; 2],
@@ -92,6 +93,7 @@ impl Game<'_> {
             self.screen_handles_overlay(size),
             self.visor_keyboard_overlay(size),
             self.hand_overlay(size, 1),
+            self.vr_radial_overlay(size),
         ]
     }
 

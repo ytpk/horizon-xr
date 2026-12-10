@@ -308,6 +308,30 @@ mod tests {
     }
 
     #[test]
+    fn every_enum_value_has_the_lang_key_its_button_looks_up() {
+        // The button names a value by `enum_lang_key`, which drops the '_': a key written
+        // with it (`hotbar_bars`) is never found, and the button shows the raw key.
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../horizon-client/assets/horizon/lang/en_us.json");
+        let en_us = std::fs::read_to_string(path).unwrap();
+        for o in OPTS {
+            let Some(Kind::Enum(values)) = def(o.key).map(|d| d.kind) else {
+                continue;
+            };
+            for value in values {
+                let key = enum_lang_key(o.class, value);
+                if key.starts_with("vivecraft.") {
+                    assert!(
+                        en_us.contains(&format!("\"{key}\":")),
+                        "{}: {value} looks up {key}",
+                        o.key
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
     fn every_option_binds_a_known_setting() {
         for o in OPTS {
             assert!(def(o.key).is_some(), "{}", o.key);
