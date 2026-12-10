@@ -34,13 +34,15 @@ pub fn info(key: &str) -> Option<&'static OptInfo> {
     OPTS.iter().find(|o| o.key == key)
 }
 
-/// `OptionEnum.getLangKey`: the lang key of an enum constant.
+/// `OptionEnum.getLangKey`: the lang key of an enum constant. Vivecraft's enums only use `OFF` for
+/// "off", which shows vanilla's word. The Quest sticks' `OFF` (`QUEST_STICK`) is the off hand, as
+/// `MAIN` is the main hand: it keeps its own key, `vivecraft.options.questbinding.off`.
 pub fn enum_lang_key(class: &str, value: &str) -> String {
     match value.to_ascii_lowercase().as_str() {
         "yes" => "vivecraft.options.yes".into(),
         "no" => "vivecraft.options.no".into(),
         "on" => "options.on".into(),
-        "off" => "options.off".into(),
+        "off" if class != "questbinding" => "options.off".into(),
         v => format!("vivecraft.options.{class}.{}", v.replace('_', "")),
     }
 }
@@ -328,6 +330,40 @@ mod tests {
                     );
                 }
             }
+        }
+    }
+
+    #[test]
+    fn the_quest_sticks_name_the_off_hand_as_a_hand() {
+        // The movement stick is the off hand's by default, and its button said vanilla's "OFF"
+        // ("Non" in French), the word for a switch turned off, instead of "Off hand".
+        let s = VrSettings::default();
+        let shown_by = |key| shown(&s, info(key).unwrap());
+        assert_eq!(
+            shown_by("questMoveStick"),
+            Shown::Lang("vivecraft.options.questbinding.off".into())
+        );
+        assert_eq!(
+            shown_by("questTurnStick"),
+            Shown::Lang("vivecraft.options.questbinding.main".into())
+        );
+        let lang = |code: &str| {
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join(format!("../horizon-client/assets/horizon/lang/{code}.json"));
+            std::fs::read_to_string(path).unwrap()
+        };
+        for (code, off_hand) in [
+            ("en_us", "Off hand"),
+            ("fr_fr", "Main secondaire"),
+            ("ru_ru", "Вторая рука"),
+        ] {
+            let entry = format!("\"vivecraft.options.questbinding.off\": \"{off_hand}\"");
+            assert!(lang(code).contains(&entry), "{code}");
+        }
+        // Vivecraft's own OFF values still mean "off".
+        for key in ["bowMode", "weaponCollisionNew", "horizonFoveation"] {
+            let class = info(key).unwrap().class;
+            assert_eq!(enum_lang_key(class, "OFF"), "options.off", "{key}");
         }
     }
 
