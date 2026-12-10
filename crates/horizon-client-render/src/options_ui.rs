@@ -52,17 +52,15 @@ fn graphics_preset_label(preset: crate::graphics::Preset) -> Text {
 /// The lines under the VR settings' Graphics Preset button: what a Quest profile asks of the
 /// headset ("72 Hz, resolution 80%, foveation High, render distance 8, CPU and GPU: Sustained
 /// Low"), then, only when a setting the running session read once has changed since the game
-/// started, the restart it waits for and which settings ("Restart Horizon to apply: Resolution,
-/// Foveation").
+/// started, the restart it waits for and which settings ("Restart Horizon to apply: Render
+/// Scale, Foveation (restart)").
 fn graphics_preset_notes(s: &Settings) -> Vec<String> {
     let mut notes = Vec::new();
     if let Some(q) = crate::graphics::quest_summary(s.horizon.preset) {
-        let value = |class: &str, name: &str| {
-            tr(&format!(
-                "vivecraft.options.{class}.{}",
-                name.to_ascii_lowercase()
-            ))
-        };
+        // A value's name as its own button in the VR settings shows it: the lang key drops the
+        // '_' (`SUSTAINED_HIGH` is `…horizonperformancelevel.sustainedhigh`).
+        let value =
+            |class: &str, name: &str| tr(&horizon_vivecraft::options::enum_lang_key(class, name));
         notes.push(
             Text::translate(
                 "horizon.vr.graphics_preset.summary",
@@ -7289,6 +7287,52 @@ mod tests {
         apply_preset(Preset::Quest, &mut s);
         s.horizon.preset = Preset::Custom;
         assert!(graphics_preset_notes(&s).is_empty());
+    }
+
+    #[test]
+    fn the_preset_lines_name_the_values_as_their_own_buttons_do() {
+        use crate::graphics::{Preset, apply_preset, quest_summary};
+        // A value's lang key drops the '_' of its name, as its button's does: the first line
+        // once ended with the raw key `vivecraft.options.horizonperformancelevel.sustained_low`.
+        let mut s = Settings::default();
+        apply_preset(Preset::Quest, &mut s);
+        s.startup_vr = s.vr.clone();
+        apply_preset(Preset::QuestBattery, &mut s);
+        for (code, summary, restart) in [
+            (
+                "en_us",
+                "72 Hz, resolution 80%, foveation High, render distance 8, CPU and GPU: Sustained Low",
+                "Restart Horizon to apply: Render Scale, Foveation (restart)",
+            ),
+            (
+                "fr_fr",
+                "72 Hz, définition 80 %, fovéation Élevée, distance 8, CPU et GPU : Bas (soutenu)",
+                "Relancez Horizon pour appliquer : Échelle de rendu, Fovéation (redémarrage)",
+            ),
+            (
+                "ru_ru",
+                "72 Гц, разрешение 80 %, фовеация Высокая, дальность 8, ЦП и ГП: Устойчиво низкий",
+                "Перезапустите Horizon, чтобы применить: Масштаб рендеринга, Фовеация (нужен перезапуск)",
+            ),
+        ] {
+            let (notes, missed) = lang::scoped(lang::Language::load(&[], code), || {
+                graphics_preset_notes(&s)
+            });
+            assert_eq!(notes, [summary, restart], "{code}");
+            assert!(missed.is_empty(), "{code}: {missed:?}");
+        }
+        // Every profile's line names each of its values.
+        for preset in Preset::EVERY {
+            if quest_summary(preset).is_none() {
+                continue;
+            }
+            apply_preset(preset, &mut s);
+            let (notes, missed) = lang::scoped(lang::Language::load(&[], "en_us"), || {
+                graphics_preset_notes(&s)
+            });
+            assert!(missed.is_empty(), "{preset:?}: {missed:?}");
+            assert!(!notes[0].contains("vivecraft."), "{preset:?}: {notes:?}");
+        }
     }
 
     #[test]
