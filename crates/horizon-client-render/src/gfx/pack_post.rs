@@ -6844,7 +6844,7 @@ mod colortex_mip_blend_tests;
 
 #[cfg(test)]
 #[path = "pack_sky_visibility_tests.rs"]
-mod sky_visibility_tests;
+pub(super) mod sky_visibility_tests;
 
 #[cfg(test)]
 mod material_route_tests;
