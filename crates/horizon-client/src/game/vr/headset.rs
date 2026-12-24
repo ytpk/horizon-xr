@@ -522,6 +522,12 @@ impl Game<'_> {
         Some((headset::body_yaw() + head[0], head[1]))
     }
 
+    /// Where the player's own eyes face (yaw and pitch), for what is drawn over them or turns
+    /// with them: the head in a headset, elsewhere the player's look.
+    pub(super) fn eyes_facing(&self) -> (f32, f32) {
+        self.headset_facing().unwrap_or((self.yaw, self.pitch))
+    }
+
     /// The rotation the server gets in the movement packets (`LocalPlayer.sendPosition`), which
     /// is what a client without Visor draws the head and body from. As Visor's
     /// `VRLocalPlayerImpl.updatePlayerLook` sets the player's rotation: the head's, and the
@@ -1288,6 +1294,37 @@ mod tests {
         assert!((yaw - followed_yaw(Some(aim), Some(head + 40.0), aim + 5.0) - body).abs() < 1e-5);
         // An untracked head leaves the aim to line it up, as before.
         assert_eq!(followed_yaw(None, None, aim), aim);
+    }
+
+    /// At sunset the fog is red toward the sun and blue away from it, by where the camera faces:
+    /// the aim hand, which the player's own yaw follows, changes nothing.
+    #[test]
+    #[ignore = "daily"]
+    fn the_sunset_follows_the_camera_and_not_the_aim_hand() {
+        let Some(root) = std::env::var_os("HORIZON_TEST_RESOURCES") else {
+            return;
+        };
+        crate::game::native_entity_refs::tests::with_game_at(root.into(), |game| {
+            game.title = None;
+            let sky = horizon_client::environment::Sky {
+                sky_color: [0.3, 0.5, 0.9],
+                fog_color: [0.4, 0.6, 0.9],
+                sunrise_color: [0.9, 0.3, 0.1, 1.0],
+                sun_angle: 90.0,
+                ..Default::default()
+            };
+            let (west, east) = (90.0, -90.0);
+            let fog = |game: &Game<'_>, camera_yaw: f32| {
+                let at = glam::DVec3::new(0.5, 100.0, 0.5);
+                game.frame_fog(at, (camera_yaw, 0.0), &sky, 0, [0.0; 3]).color
+            };
+            game.yaw = east;
+            let (to_sun, away) = (fog(game, west), fog(game, east));
+            assert!(to_sun[0] > away[0] + 0.1, "{to_sun:?} {away:?}");
+            assert!(to_sun[2] < away[2] - 0.1, "{to_sun:?} {away:?}");
+            game.yaw = west;
+            assert_eq!((fog(game, west), fog(game, east)), (to_sun, away));
+        });
     }
 
     #[test]
