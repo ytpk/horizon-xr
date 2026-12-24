@@ -271,6 +271,12 @@ impl SwingTask {
         self.hands[hand].reset_swing();
     }
 
+    /// The headset lost sight of a hand: it swings nothing, and starts afresh when it is back.
+    pub fn lost(&mut self, hand: usize) {
+        self.hands[hand].reset_swing();
+        self.hands[hand].history.clear();
+    }
+
     /// Records the tip for the speed (also while the hand is busy), as `onRun` does at the top of
     /// each hand's turn.
     pub fn track(&mut self, hand: usize, input: &HandInput) {
@@ -663,6 +669,29 @@ mod tests {
         // Only the last segment is inside 0.15 s.
         assert!((h.average_speed(200, 0.15) - 1.0).abs() < 1e-4);
         assert_eq!(TipHistory::default().average_speed(0, 1.0), 0.0);
+    }
+
+    #[test]
+    fn a_hand_lost_and_found_again_strikes_nothing() {
+        let mut world = Stub {
+            solid: Some(([1.0, 0.0, -2.0], [2.0, 2.0, 1.0])),
+            ..Default::default()
+        };
+        let mut task = SwingTask::default();
+        let mut out = Vec::new();
+        for (i, x) in [Some(0.0), Some(0.0), None, None, Some(1.2), Some(1.2)]
+            .into_iter()
+            .enumerate()
+        {
+            let Some(x) = x else {
+                task.lost(0);
+                continue;
+            };
+            let h = hand(i as u64 * 50, DVec3::new(x, 1.0, 0.0), ItemKind::Tool);
+            task.track(0, &h);
+            out.extend(task.tick(0, &h, 3.0, false, &mut world));
+        }
+        assert!(out.is_empty(), "{out:?}");
     }
 
     #[test]

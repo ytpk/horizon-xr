@@ -329,6 +329,27 @@ impl Game<'_> {
             });
         }
     }
+    /// Ends an item's use without letting go of it, so that a drawn bow does not shoot. The
+    /// server has no packet for that, but stops the use when the held slot changes
+    /// (`handleSetCarriedItem`), or for the off hand when the hands swap: both go there and back.
+    pub(super) fn cancel_remote_use_body(&mut self) {
+        match self.used_hand() {
+            Some(Hand::Main) => {
+                self.remote_send_carried();
+                let next = (self.selected + 1) % 9;
+                for slot in [next, self.selected] {
+                    self.send_play(S::SetCarriedItem(play::SetCarriedItem {
+                        slot: slot as i16,
+                    }));
+                }
+            }
+            Some(Hand::Off) => {
+                self.send_action(7);
+                self.send_action(7);
+            }
+            None => {}
+        }
+    }
     /// ClientPacketListener.sendChat / sendCommand, signed with a chat
     /// session (game/network/remote_chat.rs). The Chat option's Hidden and System
     /// levels keep chat out and Hidden keeps the commands out (ChatAbilities).

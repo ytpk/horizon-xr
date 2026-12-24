@@ -130,6 +130,28 @@ fn holding_use_draws_a_bow_once_and_letting_go_releases_it() {
     });
 }
 
+/// A use that is cancelled stops on the server too, by the held slot going there and back, and
+/// letting go of the key afterwards releases nothing: the bow does not shoot.
+#[test]
+#[ignore = "daily"]
+fn cancelling_a_drawn_bow_never_lets_the_arrow_go() {
+    with_pressing_game(|game, packets, _| {
+        game.inventory[game.selected] = Some(ItemStack::new("minecraft:bow", 1));
+        game.inventory[9] = Some(ItemStack::new("minecraft:arrow", 64));
+        let selected = game.selected;
+        assert_eq!(game.set_mapping_down("key.use", true), Ok(()));
+        game.remote_handle_input();
+        assert!(game.using.is_some());
+        sent(packets);
+        game.cancel_item_use();
+        assert!(game.using.is_none());
+        assert_eq!(game.set_mapping_down("key.use", false), Ok(()));
+        game.remote_handle_input();
+        assert_eq!(sent(packets), ["minecraft:set_carried_item"; 2]);
+        assert_eq!(game.selected, selected);
+    });
+}
+
 /// A click on a block in reach starts the break with a prediction sequence, then the punch; with
 /// the key not held, the same tick's `continueAttack(false)` stops it, as a tap between two ticks
 /// does. Held, the break goes on, punching each tick, and the release stops it.

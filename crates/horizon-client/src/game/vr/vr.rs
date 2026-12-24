@@ -56,6 +56,8 @@ pub(super) struct VrRuntime {
     jump: JumpTracker,
     room_jump: horizon_visor::tasks::movement::RoomJumpTask,
     last_room: Option<(u64, u64)>,
+    /// Where each controller was last tracked.
+    last_hands: LastHands,
     backpack: BackpackTracker,
     pub(super) swing: SwingTracker,
     teleport: TeleportTracker,
@@ -98,6 +100,7 @@ impl Default for VrRuntime {
             jump: JumpTracker,
             room_jump: Default::default(),
             last_room: None,
+            last_hands: LastHands::default(),
             backpack: BackpackTracker::default(),
             swing: SwingTracker::default(),
             teleport: TeleportTracker::default(),
@@ -121,9 +124,27 @@ impl Default for VrRuntime {
     }
 }
 
-/// `RoomPoses` from the runtime's snapshot; the main hand is the right unless the hands are
-/// reversed.
-fn room_poses(snap: &RoomSnapshot, left_handed: bool) -> RoomPoses {
+/// The controllers' last tracked poses (physical left and right). As `MCVR` does, one the
+/// headset loses sight of stays where it was: put in the middle of the room instead, it flew
+/// there and back in a frame each, which struck whatever stood on the way.
+#[derive(Clone, Copy, Debug, Default)]
+struct LastHands {
+    aim: [Option<(Vec3, Quat)>; 2],
+    grip: [Option<(Vec3, Quat)>; 2],
+}
+
+impl LastHands {
+    fn update(&mut self, snap: &RoomSnapshot) {
+        for i in 0..2 {
+            self.aim[i] = snap.aim[i].or(self.aim[i]);
+            self.grip[i] = snap.grip[i].or(self.grip[i]);
+        }
+    }
+}
+
+/// `RoomPoses` from the runtime's snapshot, `last` updated with it; the main hand is the right
+/// unless the hands are reversed.
+fn room_poses(snap: &RoomSnapshot, last: &LastHands, left_handed: bool) -> RoomPoses {
     let pose = |p: (Vec3, Quat)| RoomPose { pos: p.0, rot: p.1 };
     let head = pose(snap.head);
     let main = usize::from(!left_handed);
@@ -134,8 +155,8 @@ fn room_poses(snap: &RoomSnapshot, left_handed: bool) -> RoomPoses {
     RoomPoses {
         hmd: head,
         eyes: [head; 2],
-        aim: pick(&snap.aim),
-        hand: pick(&snap.grip),
+        aim: pick(&last.aim),
+        hand: pick(&last.grip),
         tracking: order.map(|i| snap.aim[i].is_some()),
     }
 }
@@ -191,6 +212,7 @@ impl Game<'_> {
         }
         let vr = &mut self.pad.headset.vr;
         vr.player.histories = Default::default();
+        vr.last_hands = LastHands::default();
         vr.height.reset();
         self.visor.swing.clear();
         vr.room_jump.clear();
@@ -250,8 +272,9 @@ impl Game<'_> {
         }
         self.pad.headset.vr.last_room = Some((snap.time_ms, snap.pose_epoch));
         let settings = headset::settings();
-        let room = room_poses(&snap, settings.left_handed());
         let vr = &mut self.pad.headset.vr;
+        vr.last_hands.update(&snap);
+        let room = room_poses(&snap, &vr.last_hands, settings.left_handed());
         vr.player.poll(snap.time_ms, room, &settings);
         // Include the current valid pose in a manual measurement.
         if headset::take_calibrate_height() {
@@ -1827,5 +1850,41 @@ impl Game<'_> {
             }
             horizon_visor::height::Auto::Keep => {}
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_controller_out_of_sight_stays_where_it_was_last_seen() {
+        let at = |x: f32| (Vec3::new(x, 1.2, -0.3), Quat::from_rotation_y(x));
+        let mut snap = RoomSnapshot {
+            head: at(0.0),
+            aim: [Some(at(-0.3)), Some(at(0.3))],
+            grip: [Some(at(-0.2)), Some(at(0.2))],
+            rest: Vec3::ZERO,
+            time_ms: 0,
+            pose_epoch: 0,
+        };
+        let mut last = LastHands::default();
+        last.update(&snap);
+        let seen = room_poses(&snap, &last, false);
+        assert_eq!(seen.tracking, [true; 2]);
+        assert_eq!(seen.aim[0].pos, at(0.3).0);
+        // The right controller goes behind the back; the left one goes on.
+        (snap.aim[1], snap.grip[1]) = (None, None);
+        snap.aim[0] = Some(at(-0.5));
+        last.update(&snap);
+        let lost = room_poses(&snap, &last, false);
+        assert_eq!(lost.tracking, [false, true]);
+        assert_eq!((lost.aim[0].pos, lost.aim[0].rot), at(0.3));
+        assert_eq!((lost.hand[0].pos, lost.hand[0].rot), at(0.2));
+        assert_eq!(lost.aim[1].pos, at(-0.5).0);
+        // With the hands reversed it is the off hand's.
+        let lost = room_poses(&snap, &last, true);
+        assert_eq!(lost.tracking, [true, false]);
+        assert_eq!(lost.aim[1].pos, at(0.3).0);
     }
 }

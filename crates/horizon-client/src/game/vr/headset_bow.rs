@@ -123,6 +123,11 @@ impl Game<'_> {
         let slot = self.headset_bow_slot();
         let (Some(slot), true, true) = (slot, hands.is_some(), playing) else {
             if self.pad.headset.bow.drawing {
+                // The archer let go of nothing when a controller goes out of sight: the string
+                // goes back without the arrow.
+                if lost_the_string(playing, slot.is_some(), hands.is_some()) {
+                    self.cancel_item_use();
+                }
                 self.headset_bow_release(event_loop, id);
             }
             self.pad.headset.bow.tracker.inactive();
@@ -236,6 +241,12 @@ impl Game<'_> {
     }
 }
 
+/// Whether a draw ends because a hand is no longer tracked, rather than by a screen or another
+/// item in the hand, which let the use go as vanilla does.
+fn lost_the_string(playing: bool, holds_bow: bool, hands_tracked: bool) -> bool {
+    playing && holds_bow && !hands_tracked
+}
+
 /// [`Game::headset_drawn_bow_frame`] from the arrow hand's and the bow hand's aim positions and
 /// the bow hand's grip turn (camera-relative world). Vivecraft reads the "forward" that tilts the
 /// bow off the bow hand's grip (`getHand`, its +Z: back along the fist), not its aim. In that
@@ -262,6 +273,14 @@ fn drawn_bow_frame(arrow: Vec3, (bow, grip): (Vec3, Quat), scale: f32, jitter: f
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_hand_out_of_sight_takes_the_arrow_back() {
+        assert!(lost_the_string(true, true, false));
+        for (playing, bow) in [(false, true), (true, false), (false, false)] {
+            assert!(!lost_the_string(playing, bow, false), "{playing} {bow}");
+        }
+    }
 
     #[test]
     fn a_drawn_bow_lies_along_the_flight_and_tilts_off_the_bow_hands_grip() {

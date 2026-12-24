@@ -200,6 +200,18 @@ impl SwingTracker {
         self.use_hold_ticks = [0; 2];
     }
 
+    /// The headset lost sight of a hand: it swings nothing, and starts afresh when it is back.
+    fn lost(&mut self, hand: usize) {
+        self.last_hand_rot[hand] = None;
+        self.last_hand_pos[hand] = None;
+        self.mining_point[hand] = None;
+        self.attacking_point[hand] = None;
+        self.weapon_tip[hand] = None;
+        self.tip_history[hand].clear();
+        self.tip_dir_history[hand].clear();
+        self.can_act[hand] = false;
+    }
+
     /// `itemInUse`: a held-use gesture (brushing) is going.
     pub fn item_in_use(&self) -> bool {
         self.use_hold_ticks.iter().any(|&t| t > 0)
@@ -246,6 +258,10 @@ impl SwingTracker {
         for i in 0..2 {
             if self.use_hold_ticks[i] > 0 {
                 self.use_hold_ticks[i] -= 1;
+            }
+            if !input.world.tracking[i] {
+                self.lost(i);
+                continue;
             }
             if input.grabbing_ladder[i] {
                 continue;
@@ -513,6 +529,37 @@ mod tests {
             tool: true,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn a_hand_lost_and_found_again_strikes_nothing() {
+        let s = VrSettings::default();
+        let mut t = SwingTracker::default();
+        let mut scene = Scene { entity: true };
+        let mut hits = 0;
+        // Still, then out of sight for three ticks, then a metre on in the entity.
+        for (i, (z, tracked)) in [
+            (0.0, true),
+            (0.0, true),
+            (0.0, false),
+            (0.0, false),
+            (0.0, false),
+            (-1.5, true),
+            (-1.5, true),
+            (-1.5, true),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let mut world = data(z);
+            world.tracking = [tracked; 2];
+            let actions = t.tick(&s, &input(i as u64 * 50, &world, sword()), &mut scene);
+            hits += actions
+                .iter()
+                .filter(|a| !matches!(a, SwingAction::Haptic(_)))
+                .count();
+        }
+        assert_eq!(hits, 0);
     }
 
     #[test]
