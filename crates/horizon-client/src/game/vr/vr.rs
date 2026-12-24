@@ -16,7 +16,7 @@ use horizon_client::headset::{self, RoomSnapshot};
 use horizon_vivecraft::crosshair::Face;
 use horizon_vivecraft::modes::FreeMove;
 use horizon_vivecraft::network::{C2s, NetworkVersion};
-use horizon_vivecraft::player::VrPlayer;
+use horizon_vivecraft::player::{FreeMovePlayer, VrPlayer};
 use horizon_vivecraft::player::{Aabb, RoomWalk, RoomWalkWorld, WalkingPlayer, room_walk_to};
 use horizon_vivecraft::trackers::climb::{
     ClimbAction, ClimbBlock, ClimbInput, ClimbJump, ClimbPlayer, ClimbTracker, ClimbWorld,
@@ -165,7 +165,7 @@ impl Game<'_> {
     /// mode (the off controller by default, the head, the room, the waist) from the game's own
     /// yaw to where the player is to go, so the stick moves the way Vivecraft's does.
     pub(super) fn vr_free_move_stick(&self, stick: Option<[f32; 2]>) -> Option<[f32; 2]> {
-        let [left, forward] = stick?;
+        let raw = stick?;
         let settings = headset::settings();
         let Some(player) = self.player.as_ref() else {
             return stick;
@@ -174,32 +174,15 @@ impl Game<'_> {
             return stick;
         }
         let run = self.pad.headset.vr.run;
-        let dir = self.pad.headset.vr.player.freemove_direction(
-            &settings,
-            true,
-            (f64::from(left), f64::from(forward)),
-            1.0,
-            player.flying,
-            player.swimming,
-            player.is_passenger,
-            false,
-            !player.ground.on_ground,
-            (run.yaw() as f32, run.speed()),
-            1.0,
-        );
-        // The game's yaw frame: forward is (-sin, cos), left (cos, sin).
-        let yaw = f64::from(self.yaw).to_radians();
-        let (sin, cos) = yaw.sin_cos();
-        let mut out = [
-            (dir.x * cos + dir.z * sin) as f32,
-            (dir.x * -sin + dir.z * cos) as f32,
-        ];
-        // The speed multipliers are the movement code's.
-        let length = out[0].hypot(out[1]);
-        if length > 1.0 {
-            out = out.map(|v| v / length);
-        }
-        Some(out)
+        let state = FreeMovePlayer {
+            flying: player.flying,
+            swimming: player.swimming,
+            passenger: player.is_passenger,
+            on_ground: player.ground.on_ground,
+            run_in_place: (run.yaw() as f32, run.speed()),
+        };
+        let vr = &self.pad.headset.vr.player;
+        Some(vr.free_move_stick(&settings, raw, state, self.yaw))
     }
 
     pub(super) fn vr_clear_room_tracking(&mut self) {

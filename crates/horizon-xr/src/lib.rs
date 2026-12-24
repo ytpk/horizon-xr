@@ -18,7 +18,7 @@
 use ash::vk::{self, Handle};
 use glam::{Quat, Vec3};
 use horizon_client_input::gamepad::{Button, PadState};
-use horizon_client_input::headset::{self as input, FreeMove};
+use horizon_client_input::headset as input;
 use horizon_client_render::gfx::headset::{EyePose, Headset, HiddenArea, Layers, Targets};
 use horizon_vivecraft::gui::{
     HudInput, Placement, ScreenKind, place_hud, place_screen, static_screen, touched_hotbar_slot,
@@ -976,6 +976,14 @@ fn scaled_world_offset(relative: Vec3, rest: Vec3, scale: f32) -> Vec3 {
     relative * scale + Vec3::new(0.0, (scale - 1.0) * rest.y, 0.0)
 }
 
+/// The stick the pad walks with: the controller's own. The game alone turns it onto the head's
+/// or the off hand's direction (`VrPlayer::free_move_stick`); turned here as well, the player
+/// drifted by the angle between the main hand and that direction. In Visor's teleport mode the
+/// stick aims the arc (the game reads `input::move_stick`) and does not walk.
+fn walk_stick(stick: [f32; 2], menu: bool, teleports: bool) -> [f32; 2] {
+    if teleports && !menu { [0.0; 2] } else { stick }
+}
+
 fn neutral_rest_height(
     settings: &horizon_vivecraft::settings::VrSettings,
     tracked_eye: f32,
@@ -1313,31 +1321,9 @@ impl Session {
         } else {
             (sticks[move_hand], sticks[turn_hand])
         };
-        // The game walks along the player's yaw, which follows the aim: the stick's
-        // forward is turned onto the off hand's or the head's direction instead.
-        let forward = match settings.free_move_mode(false) {
-            FreeMove::Hmd => None,
-            _ => controls.aim[off].map(|(_, q)| q),
-        }
-        .or(head_pose.map(|(q, _)| q));
-        let move_stick = match aim.zip(forward) {
-            Some((aim, forward)) if !menu => {
-                let turn = (input::angles(forward)[0] - input::angles(aim)[0]).to_radians();
-                let [x, y] = move_stick;
-                let (sin, cos) = turn.sin_cos();
-                [x * cos + y * sin, -x * sin + y * cos]
-            }
-            _ => move_stick,
-        };
         input::set_move_stick(move_stick);
-        // In Visor's teleport mode the stick aims the arc (the game reads it from the pad it
-        // gave back) and does not walk.
         let mut pad = PadState {
-            left: if input::stick_teleports() && !menu {
-                [0.0; 2]
-            } else {
-                move_stick
-            },
+            left: walk_stick(move_stick, menu, input::stick_teleports()),
             // The view follows the head and the aim the hand: the stick only turns
             // the body (`snap_turn`), except in menus where it scrolls.
             right: if menu { turn_stick } else { [0.0; 2] },
@@ -2878,6 +2864,54 @@ mod tests {
                 "{case:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_stick_walks_to_the_head_or_the_off_hand_wherever_the_main_hand_points() {
+        use horizon_vivecraft::player::{FreeMovePlayer, VrPlayer};
+        use horizon_vivecraft::vr_data::RoomPoses;
+        let pose = |yaw: f32| RoomPose {
+            pos: Vec3::Y * 1.6,
+            rot: Quat::from_rotation_y(-yaw.to_radians()),
+        };
+        // Yaws in the room (degrees, positive to the right): the main hand 90 to the right of the
+        // head, the off hand 60 to its left. The room faces `body` in the world.
+        let (head, main, off, body) = (10.0_f32, 100.0_f32, -50.0_f32, 30.0_f32);
+        let room = RoomPoses {
+            hmd: pose(head),
+            eyes: [pose(head); 2],
+            aim: [pose(main), pose(off)],
+            hand: [pose(main), pose(off)],
+            tracking: [true; 2],
+        };
+        let player = FreeMovePlayer {
+            on_ground: true,
+            ..Default::default()
+        };
+        for (mode, wanted) in [("HMD", head), ("CONTROLLER", off)] {
+            let mut settings = horizon_vivecraft::settings::VrSettings::default();
+            settings.set("vrFreeMoveMode", mode);
+            let mut vr = VrPlayer::new(&settings);
+            vr.world_rotation = 180.0 - body;
+            vr.poll(0, room, &settings);
+            vr.pre_tick(&settings, 1.0, false);
+            // Forward, then right: a quarter turn from it.
+            for (stick, turn) in [([0.0, 1.0], 0.0), ([1.0, 0.0], 90.0)] {
+                let pad = walk_stick(stick, false, false);
+                let axes = horizon_client_input::gamepad::move_vector(pad, 0.0).unwrap();
+                // The player faces along the main hand.
+                let yaw = body + input::angles(pose(main).rot)[0];
+                let [left, forward] = vr.free_move_stick(&settings, axes, player, yaw);
+                // The way the player goes, in the world: `yaw` less the stick's own angle.
+                let goes = yaw - left.atan2(forward).to_degrees();
+                let miss = (goes - (body + wanted + turn) + 180.0).rem_euclid(360.0) - 180.0;
+                assert!(miss.abs() < 1e-3, "{mode} {stick:?}: {miss} degrees off");
+                assert!((left.hypot(forward) - 1.0).abs() < 1e-4);
+            }
+        }
+        // Teleporting, the stick aims the arc; a menu keeps it for scrolling.
+        assert_eq!(walk_stick([0.0, 1.0], false, true), [0.0; 2]);
+        assert_eq!(walk_stick([0.0, 1.0], true, true), [0.0, 1.0]);
     }
 
     #[test]

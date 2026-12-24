@@ -488,6 +488,43 @@ impl VrPlayer {
         )
     }
 
+    /// [`Self::freemove_direction`] as the stick a player facing `yaw` (Minecraft degrees)
+    /// needs to go there: `stick` is the controller's own (left, forward), turned by nothing yet.
+    pub fn free_move_stick(
+        &self,
+        s: &VrSettings,
+        [left, forward]: [f32; 2],
+        player: FreeMovePlayer,
+        yaw: f32,
+    ) -> [f32; 2] {
+        let dir = self.freemove_direction(
+            s,
+            true,
+            (f64::from(left), f64::from(forward)),
+            1.0,
+            player.flying,
+            player.swimming,
+            player.passenger,
+            false,
+            !player.on_ground,
+            player.run_in_place,
+            1.0,
+        );
+        // The game's yaw frame: forward is (-sin, cos), left (cos, sin).
+        let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+        let out = [
+            (dir.x * cos + dir.z * sin) as f32,
+            (dir.x * -sin + dir.z * cos) as f32,
+        ];
+        // The speed multipliers are the movement code's.
+        let length = out[0].hypot(out[1]);
+        if length > 1.0 {
+            out.map(|v| v / length)
+        } else {
+            out
+        }
+    }
+
     /// `doPermanentLookOverride`: the yaw and pitch (Minecraft degrees) the player entity gets.
     pub fn look_override(
         &self,
@@ -530,6 +567,17 @@ impl VrPlayer {
             }),
         }
     }
+}
+
+/// What the player is doing, for [`VrPlayer::free_move_stick`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FreeMovePlayer {
+    pub flying: bool,
+    pub swimming: bool,
+    pub passenger: bool,
+    pub on_ground: bool,
+    /// `RunTracker`'s yaw (radians) and speed.
+    pub run_in_place: (f32, f32),
 }
 
 /// What the player is doing, for `doPermanentLookOverride`.
