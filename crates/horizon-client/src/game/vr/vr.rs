@@ -56,6 +56,9 @@ pub(super) struct VrRuntime {
     jump: JumpTracker,
     room_jump: horizon_visor::tasks::movement::RoomJumpTask,
     last_room: Option<(u64, u64)>,
+    /// The room's place as of the last frame (`RoomSnapshot::pose_epoch`), kept while nothing
+    /// is tracked: the room can be recentred under the system's menu.
+    epoch: u64,
     /// Where each controller was last tracked.
     last_hands: LastHands,
     backpack: BackpackTracker,
@@ -100,6 +103,7 @@ impl Default for VrRuntime {
             jump: JumpTracker,
             room_jump: Default::default(),
             last_room: None,
+            epoch: 0,
             last_hands: LastHands::default(),
             backpack: BackpackTracker::default(),
             swing: SwingTracker::default(),
@@ -121,6 +125,58 @@ impl Default for VrRuntime {
             backpack_until: [None; 2],
             jumped: false,
         }
+    }
+}
+
+/// A break in the tracking, for what the trackers keep over it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum TrackingBreak {
+    /// The room moved under the player: nothing measured in it before holds.
+    Recentred,
+    /// A hitch, or a head that jumped: the speeds are lost, but the player still stands,
+    /// crouches or lies as before, and is as tall.
+    Skipped,
+    /// Nothing is tracked (the system's menu, the headset off): the body is let go of.
+    Lost,
+}
+
+impl VrRuntime {
+    /// What broke since the last frame, if anything; `snap` is this one's.
+    fn tracking_break(&mut self, snap: &RoomSnapshot) -> Option<TrackingBreak> {
+        if std::mem::replace(&mut self.epoch, snap.pose_epoch) != snap.pose_epoch {
+            return Some(TrackingBreak::Recentred);
+        }
+        let (last, _) = self.last_room?;
+        let hmd = &self.player.histories.hmd;
+        (snap.time_ms < last
+            || snap.time_ms - last > 250
+            || (!hmd.is_empty() && hmd.latest().distance(snap.head.0) > 0.5))
+            .then_some(TrackingBreak::Skipped)
+    }
+
+    /// Forgets what `cut` made wrong. False when nothing was tracked before it either: the rest
+    /// is clear already.
+    fn forget(&mut self, cut: TrackingBreak) -> bool {
+        if cut == TrackingBreak::Recentred {
+            self.last_hands = LastHands::default();
+            self.height.reset();
+        }
+        if self.last_room.take().is_none() {
+            return false;
+        }
+        self.player.histories = Default::default();
+        self.room_jump.clear();
+        if cut != TrackingBreak::Skipped {
+            self.visor_sneak.clear();
+            self.sneak.sneak_override = false;
+            self.sneak.sneak_counter = 0;
+        }
+        self.backpack_until = [None; 2];
+        self.teleport_binding = false;
+        self.teleport.inactive();
+        self.jump_until = None;
+        self.jumped = false;
+        true
     }
 }
 
@@ -206,26 +262,12 @@ impl Game<'_> {
         Some(vr.free_move_stick(&settings, raw, state, self.yaw))
     }
 
-    pub(super) fn vr_clear_room_tracking(&mut self) {
-        if self.pad.headset.vr.last_room.take().is_none() {
+    pub(super) fn vr_clear_room_tracking(&mut self, cut: TrackingBreak) {
+        if !self.pad.headset.vr.forget(cut) {
             return;
         }
-        let vr = &mut self.pad.headset.vr;
-        vr.player.histories = Default::default();
-        vr.last_hands = LastHands::default();
-        vr.height.reset();
         self.visor.swing.clear();
-        vr.room_jump.clear();
-        vr.visor_sneak.clear();
-        vr.sneak.sneak_override = false;
-        vr.sneak.sneak_counter = 0;
-        vr.backpack_until = [None; 2];
-        vr.teleport_binding = false;
-        vr.teleport.inactive();
-        vr.jump_until = None;
-        vr.jumped = false;
         headset::set_tracker_pad(PadState::default());
-        self.visor_room_sneak(false);
         for effect in self.visor.climb.clear() {
             if let horizon_visor::tasks::climb::ClimbEffect::NoGravity(on) = effect
                 && let Some(player) = self.player.as_mut()
@@ -233,6 +275,11 @@ impl Game<'_> {
                 player.no_gravity = on;
             }
         }
+        // Over a hitch the player goes on crouching or crawling.
+        if cut == TrackingBreak::Skipped {
+            return;
+        }
+        self.visor_room_sneak(false);
         if self.visor.crawl.clear().is_some() && self.visor_active() {
             self.visor_send(&horizon_visor::payload::C2s::Crawling(false));
         }
@@ -245,30 +292,14 @@ impl Game<'_> {
     /// the body trackers (sneak, jump, backpack), whose presses go to the pad.
     pub(super) fn vr_update(&mut self) {
         let Some(snap) = headset::room() else {
-            self.vr_clear_room_tracking();
+            self.vr_clear_room_tracking(TrackingBreak::Lost);
             return;
         };
-        if let Some((last, epoch)) = self.pad.headset.vr.last_room {
-            if last == snap.time_ms && epoch == snap.pose_epoch {
-                return;
-            }
-            if epoch != snap.pose_epoch
-                || snap.time_ms < last
-                || snap.time_ms - last > 250
-                || (!self.pad.headset.vr.player.histories.hmd.is_empty()
-                    && self
-                        .pad
-                        .headset
-                        .vr
-                        .player
-                        .histories
-                        .hmd
-                        .latest()
-                        .distance(snap.head.0)
-                        > 0.5)
-            {
-                self.vr_clear_room_tracking();
-            }
+        if self.pad.headset.vr.last_room == Some((snap.time_ms, snap.pose_epoch)) {
+            return;
+        }
+        if let Some(cut) = self.pad.headset.vr.tracking_break(&snap) {
+            self.vr_clear_room_tracking(cut);
         }
         self.pad.headset.vr.last_room = Some((snap.time_ms, snap.pose_epoch));
         let settings = headset::settings();
@@ -1724,6 +1755,15 @@ impl Game<'_> {
     }
 }
 
+/// What the log says of a sneak that starts or ends: it also ends as the player lies down.
+fn sneak_change(sneaks: bool, crawls: bool) -> &'static str {
+    match (sneaks, crawls) {
+        (true, _) => "sneaks",
+        (false, true) => "goes from sneaking to crawling",
+        (false, false) => "stands up",
+    }
+}
+
 impl Game<'_> {
     /// "Measure Now" (`PlayerHeightTracker.finishMeasure`): the player's height is the head pivot's
     /// average height over the last second.
@@ -1774,7 +1814,7 @@ impl Game<'_> {
         if wanted != held {
             log::info!(
                 "Visor: the room {} (head pivot {:.2} m)",
-                if wanted { "sneaks" } else { "stands up" },
+                sneak_change(wanted, self.visor.crawl.crawling),
                 self.pad.headset.vr.player.histories.hmd_pivot.latest().y
             );
         }
@@ -1813,14 +1853,18 @@ impl Game<'_> {
         if !settings.bool("visorHeightAuto") || settings.seated() {
             return;
         }
+        let in_menu = self.pad_in_menu() || self.title.is_some();
         let h = &self.pad.headset.vr.player.histories.hmd_pivot;
         let (speed, height) = (
             h.average_speed(now_ms, 0.5),
             h.average_position(now_ms, 0.5).y,
         );
         let vr = &mut self.pad.headset.vr;
-        // What the body does must not teach the height: a crouch or a crawl is not a standing rest.
-        if stored.is_none() || (!vr.visor_sneak.sneaking && !self.visor.crawl.crawling) {
+        // What the body does must not teach the height: a crouch or a crawl is not a standing
+        // rest, nor is the way a menu is read.
+        if !in_menu
+            && (stored.is_none() || (!vr.visor_sneak.sneaking && !self.visor.crawl.crawling))
+        {
             vr.height.sample_at(now_ms, speed, look_y, height);
         }
         // `isSafeMoment`: a screen is open or the title shows.
@@ -1856,6 +1900,51 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_recentre_forgets_the_height_and_a_hitch_keeps_the_crouch() {
+        let at = |time_ms: u64, pose_epoch: u64| RoomSnapshot {
+            head: (Vec3::new(0.0, 1.7, 0.0), Quat::IDENTITY),
+            aim: [None; 2],
+            grip: [None; 2],
+            rest: Vec3::ZERO,
+            time_ms,
+            pose_epoch,
+        };
+        let mut vr = VrRuntime::default();
+        for _ in 0..80 {
+            vr.height.sample(0.0, 0.0, 1.7);
+        }
+        let known = vr.height.estimate();
+        assert!(known.is_some());
+        vr.visor_sneak.sneaking = true;
+        vr.last_room = Some((1000, 0));
+        assert_eq!(vr.tracking_break(&at(1014, 0)), None);
+        // A hitch of 400 ms.
+        let cut = vr.tracking_break(&at(1400, 0));
+        assert_eq!(cut, Some(TrackingBreak::Skipped));
+        assert!(vr.forget(TrackingBreak::Skipped));
+        assert_eq!(vr.height.estimate(), known);
+        assert!(vr.visor_sneak.sneaking);
+        // The system's menu: the crouch is let go, the height stays.
+        vr.last_room = Some((1400, 0));
+        assert!(vr.forget(TrackingBreak::Lost));
+        assert_eq!(vr.height.estimate(), known);
+        assert!(!vr.visor_sneak.sneaking);
+        assert_eq!(vr.tracking_break(&at(9000, 0)), None);
+        // Recentred there, with nothing tracked to compare with.
+        let cut = vr.tracking_break(&at(9014, 1));
+        assert_eq!(cut, Some(TrackingBreak::Recentred));
+        vr.forget(TrackingBreak::Recentred);
+        assert_eq!(vr.height.estimate(), None);
+    }
+
+    #[test]
+    fn a_player_who_lies_down_does_not_stand_up_in_the_log() {
+        assert_eq!(sneak_change(true, false), "sneaks");
+        assert_eq!(sneak_change(false, false), "stands up");
+        assert_eq!(sneak_change(false, true), "goes from sneaking to crawling");
+    }
 
     #[test]
     fn a_controller_out_of_sight_stays_where_it_was_last_seen() {

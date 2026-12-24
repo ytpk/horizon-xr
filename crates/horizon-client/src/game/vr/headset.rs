@@ -138,7 +138,7 @@ impl Game<'_> {
         self.visor_late_login();
         self.visor_update_two_handed();
         if !headset::active() {
-            self.vr_clear_room_tracking();
+            self.vr_clear_room_tracking(super::vr::TrackingBreak::Lost);
             return;
         }
         // Visor's keyboard: the rays and triggers on its keys (before the screen's pointer, so a
