@@ -217,7 +217,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Opt("horizonNativeStereo"),
             Opt("horizonOpaqueWater"),
             Entry::Page(PageId::Experiments),
-            Entry::Page(PageId::Effects),
+            // `PageId::Effects` leads to the eye effects alone, which nothing draws yet.
             Entry::Page(PageId::Visor),
         ],
         PageId::Effects => vec![Entry::Page(PageId::EyeEffects)],
@@ -654,6 +654,93 @@ mod tests {
                 }
             }
         }
+    }
+
+    /// The options a headset's player can reach: the pages from Visor's main one on, and the
+    /// radial menu's, which its editor opens.
+    fn offered() -> Vec<&'static str> {
+        let s = VrSettings::horizon();
+        let mut pages = vec![PageId::Main, PageId::Radial];
+        let mut keys = Vec::new();
+        let mut next = 0;
+        while let Some(&page) = pages.get(next) {
+            next += 1;
+            for entry in entries(page, &s, false) {
+                match entry {
+                    Entry::Page(p) if !pages.contains(&p) => pages.push(p),
+                    Entry::Opt(key) => keys.push(key),
+                    Entry::NamedOpt(name) => {
+                        let option = crate::options::OPTS.iter().find(|o| o.name == name);
+                        keys.push(option.expect(name).key);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        keys
+    }
+
+    /// Whether the code before a quoted key is about to read it: not a setter, nor the tuple of a
+    /// table of values.
+    fn reads(before: &str) -> bool {
+        let Some(call) = before.trim_end().strip_suffix('(') else {
+            return true;
+        };
+        let name = call
+            .rsplit(|c: char| !c.is_alphanumeric() && c != '_')
+            .next()
+            .unwrap_or_default();
+        !(name.is_empty() || name.starts_with("set"))
+    }
+
+    #[test]
+    fn every_option_a_headset_offers_is_read_somewhere() {
+        let mut unread: std::collections::BTreeSet<_> = offered().into_iter().collect();
+        assert!(unread.len() > 50, "{unread:?}");
+        let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .parent()
+            .unwrap();
+        let mut folders: Vec<_> = [
+            "horizon-client",
+            "horizon-client-input",
+            "horizon-client-render",
+            "horizon-vivecraft",
+            "horizon-xr",
+        ]
+        .iter()
+        .map(|name| crates.join(name).join("src"))
+        .collect();
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(&folder).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    folders.push(path);
+                    continue;
+                }
+                let name = path.file_name().unwrap().to_str().unwrap();
+                // The tables and the pages name every option, used or not.
+                if !name.ends_with(".rs")
+                    || name.ends_with("tests.rs")
+                    || ["options_table.rs", "settings_table.rs", "pages.rs"].contains(&name)
+                {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();
+                let code = code.split("#[cfg(test)]\r\nmod tests").next().unwrap();
+                let mut before = "";
+                for piece in code.split('"') {
+                    if reads(before) {
+                        unread.remove(piece);
+                    }
+                    before = piece;
+                }
+            }
+        }
+        assert!(
+            unread.is_empty(),
+            "offered, but read by nothing: {unread:?}"
+        );
     }
 
     #[test]

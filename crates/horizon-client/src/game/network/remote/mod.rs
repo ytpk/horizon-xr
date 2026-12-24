@@ -1531,6 +1531,16 @@ impl Game<'_> {
     fn release_remote_use(&mut self) {
         self.release_remote_use_body()
     }
+    /// The item in use is put away unused: a drawn bow keeps its arrow.
+    pub(in crate::game) fn cancel_item_use(&mut self) {
+        if self.remote.is_none() {
+            self.stop_active_item_use();
+            return;
+        }
+        self.cancel_remote_use_body();
+        self.using = None;
+        self.end_mod_use();
+    }
     pub(super) fn send_signed_chat_input(&mut self, message: &str) {
         self.send_signed_chat_input_body(message)
     }

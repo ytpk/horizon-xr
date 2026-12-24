@@ -23,6 +23,34 @@ pub(super) struct Trackers {
     touching: [Option<Hit>; 2],
     /// Each hand's trigger was down.
     triggers: [bool; 2],
+    /// The presses a gesture took.
+    taken: TakenTriggers,
+}
+
+/// The triggers (main, off) whose press went to a gesture: a door touched, an arrow nocked, a
+/// slot of the arm's hotbar. The door opens away from the hand while the trigger is still down;
+/// given back then, the rest of the press hit what was behind it. As with the radial menu's, the
+/// press stays the gesture's until it is let go, also under a screen it opened.
+#[derive(Clone, Copy, Debug, Default)]
+struct TakenTriggers([bool; 2]);
+
+impl TakenTriggers {
+    /// One frame: the triggers' levels, the one under which every reader sees them let go,
+    /// whether the pad holds each, and the hands whose trigger a gesture would take now. It takes
+    /// the trigger before it is pressed; one the pad already holds as the gesture comes (mining
+    /// into a door) rests while the gesture lasts, and goes on after it.
+    fn update(
+        &mut self,
+        levels: [f32; 2],
+        let_go: f32,
+        held: [bool; 2],
+        claimed: [bool; 2],
+    ) -> [bool; 2] {
+        std::array::from_fn(|h| {
+            self.0[h] = (self.0[h] && levels[h] >= let_go) || (claimed[h] && !held[h]);
+            self.0[h] || claimed[h]
+        })
+    }
 }
 
 /// The block classes a hand uses by touching (they have
@@ -97,11 +125,9 @@ impl Game<'_> {
             && self.screen == super::Screen::Playing;
         // The bow takes the main trigger while an arrow is at its string.
         let bow = self.headset_bow(event_loop, id, playing);
-        // A trigger pressed on the radial menu clicks it, and nothing else.
-        let radial = self.vr_radial_triggers();
         if !playing {
             self.pad.headset.trackers.touching = [None, None];
-            headset::set_triggers_captured(radial);
+            self.headset_capture_triggers([false; 2]);
             return;
         }
         let touching = if (settings.bool("realisticBlockInteractEnabled")
@@ -113,11 +139,33 @@ impl Game<'_> {
             self.pad.headset.trackers.touching = [None, None];
             [false; 2]
         };
-        headset::set_triggers_captured([
-            touching[0] || bow || radial[0],
-            touching[1] || radial[1],
-        ]);
+        // The hand that touches a slot of the arm's hotbar picks it with its trigger.
+        let slot_hand = usize::from(settings.hud_on_main_arm());
+        let on_slot = self.headset_hud_slot().is_some();
+        self.headset_capture_triggers(std::array::from_fn(|h| {
+            touching[h] || (h == 0 && bow) || (h == slot_hand && on_slot)
+        }));
         self.vr_swim();
+    }
+
+    /// Keeps the triggers a gesture claims, or took and still holds, from attacking and using.
+    fn headset_capture_triggers(&mut self, claimed: [bool; 2]) {
+        let levels = headset::hand_buttons().map(|b| b.trigger);
+        let let_go = self.vr_trigger_let_go();
+        let held = self.pad.headset.radial.pad_triggers;
+        let taken = &mut self.pad.headset.trackers.taken;
+        let captured = taken.update(levels, let_go, held, claimed);
+        // A trigger pressed on the radial menu clicks it, and nothing else.
+        let radial = self.vr_radial_triggers();
+        headset::set_triggers_captured([captured[0] || radial[0], captured[1] || radial[1]]);
+    }
+
+    /// The triggers (main, off) whose press the radial menu or a gesture took: no attack, no use,
+    /// no click on a screen until they are let go.
+    pub(super) fn headset_taken_triggers(&self) -> [bool; 2] {
+        let radial = self.vr_radial_triggers();
+        let taken = self.pad.headset.trackers.taken.0;
+        [taken[0] || radial[0], taken[1] || radial[1]]
     }
 
     /// Presses or lets go of a mouse button for a gesture.
@@ -206,5 +254,45 @@ impl Game<'_> {
             headset::pulse(i == 0, 0.5, 0.04);
         }
         [touching[0].is_some(), touching[1].is_some()]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A frame with the pad's usual levels: pressed from the half, let go under 0.4.
+    fn frame(taken: &mut TakenTriggers, levels: [f32; 2], claimed: [bool; 2]) -> [bool; 2] {
+        taken.update(levels, 0.4, levels.map(|l| l >= 0.5), claimed)
+    }
+
+    #[test]
+    fn a_trigger_a_gesture_took_is_not_given_back_until_it_is_let_go() {
+        let mut taken = TakenTriggers::default();
+        // The main hand is in a door, pulls its trigger, and the door swings away.
+        assert_eq!(frame(&mut taken, [0.0; 2], [true, false]), [true, false]);
+        assert_eq!(frame(&mut taken, [1.0, 0.0], [true, false]), [true, false]);
+        for _ in 0..3 {
+            assert_eq!(frame(&mut taken, [1.0, 0.0], [false; 2]), [true, false]);
+        }
+        // The off hand's own trigger is not touched by it.
+        assert_eq!(frame(&mut taken, [1.0, 1.0], [false; 2]), [true, false]);
+        // A slow release stays taken as long as a reader of a half pull could see it.
+        assert_eq!(frame(&mut taken, [0.45, 1.0], [false; 2]), [true, false]);
+        assert_eq!(frame(&mut taken, [0.1, 1.0], [false; 2]), [false; 2]);
+        // The next press is the game's.
+        assert_eq!(frame(&mut taken, [1.0, 0.0], [false; 2]), [false; 2]);
+        // A hand that only passed through the door leaves its trigger to the game.
+        frame(&mut taken, [0.0; 2], [true, true]);
+        assert_eq!(frame(&mut taken, [0.0; 2], [false; 2]), [false; 2]);
+    }
+
+    #[test]
+    fn a_trigger_held_before_the_gesture_goes_on_after_it() {
+        // Mining, the hand passes through a door: the blow rests there and goes on behind it.
+        let mut taken = TakenTriggers::default();
+        assert_eq!(frame(&mut taken, [1.0, 0.0], [false; 2]), [false; 2]);
+        assert_eq!(frame(&mut taken, [1.0, 0.0], [true, false]), [true, false]);
+        assert_eq!(frame(&mut taken, [1.0, 0.0], [false; 2]), [false; 2]);
     }
 }

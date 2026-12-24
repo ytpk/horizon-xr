@@ -405,6 +405,10 @@ impl Game<'_> {
         let mut task = std::mem::take(&mut self.visor.swing);
         let mut all: Vec<SwingAction> = Vec::new();
         for hand in 0..2 {
+            if !world_data.tracking[hand] {
+                task.lost(hand);
+                continue;
+            }
             let item = [Hand::Main, Hand::Off][hand];
             let name = self.with_hand(item, |g| g.held().map(|s| s.item.to_string()));
             let kind = item_kind(name.as_deref());

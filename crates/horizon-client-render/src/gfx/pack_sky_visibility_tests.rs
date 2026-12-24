@@ -269,7 +269,7 @@ void main() {
     std::fs::remove_dir_all(dir).unwrap();
 }
 
-fn frame<'a>(
+pub(in crate::gfx) fn frame<'a>(
     hud: &'a crate::hud::HudBatch,
     celestial: &'a [super::super::Vertex],
 ) -> super::super::Frame<'a> {

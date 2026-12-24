@@ -157,9 +157,6 @@ impl Renderer {
         if !self.custom_sky_draws.is_empty() {
             return Some("a resource pack's custom sky");
         }
-        if !frame.world_primitives.is_empty() {
-            return Some("world primitives this frame");
-        }
         if self.external.is_some() {
             return Some("a native shader pack");
         }
@@ -181,23 +178,8 @@ impl Renderer {
         if self.world_post.antialias {
             return Some("world anti-aliasing (FXAA)");
         }
-        if frame.menu_blur.is_some() {
-            return Some("menu blur");
-        }
-        if frame.post_effects.has_chain_files() {
-            return Some("screen post effects (nausea, spectator shaders...)");
-        }
-        if !frame.glowing.is_empty() {
-            return Some("glowing entity outlines");
-        }
-        if frame.skin.is_some_and(|skin| skin.outline_vertices != 0) {
-            return Some("skin outline");
-        }
-        if frame.border.is_some() {
-            return Some("world border");
-        }
-        if !frame.debug_crosshair.is_empty() {
-            return Some("debug crosshair");
+        if let Some(reason) = frame_blocker(frame) {
+            return Some(reason);
         }
         if self.screenshot.is_some() {
             return Some("a screenshot is being taken");
@@ -576,7 +558,9 @@ impl Renderer {
                     })
                     .collect();
                 vr_profile::record(vr_profile::Stage::Hud, hud_started.elapsed());
-                let mut images = vec![&eyes[0].0, &eyes[1].0];
+                // A native array is one image that holds both eyes.
+                let mut images = vec![&eyes[0].0];
+                images.extend((!native_array).then_some(&eyes[1].0));
                 images.extend(hud.as_ref());
                 images.extend(overlays.iter());
                 images.extend(upload.as_ref().map(|u| &u.0));
@@ -784,6 +768,32 @@ impl Renderer {
     }
 }
 
+/// What in a frame keeps the world out of the single multiview pass. The menu's blur does not: it
+/// softens a flat screen's one picture under the menu, and an eye's pass ends before it (the
+/// screen is a panel of its own there). Counted here, it cost every open menu the multiview pass
+/// and the occlusion culling that goes with it.
+fn frame_blocker(frame: &Frame) -> Option<&'static str> {
+    if !frame.world_primitives.is_empty() {
+        return Some("world primitives this frame");
+    }
+    if frame.post_effects.has_chain_files() {
+        return Some("screen post effects (nausea, spectator shaders...)");
+    }
+    if !frame.glowing.is_empty() {
+        return Some("glowing entity outlines");
+    }
+    if frame.skin.is_some_and(|skin| skin.outline_vertices != 0) {
+        return Some("skin outline");
+    }
+    if frame.border.is_some() {
+        return Some("world border");
+    }
+    if !frame.debug_crosshair.is_empty() {
+        return Some("debug crosshair");
+    }
+    None
+}
+
 /// The stereo eyes' recent motion, for recall culling (`cull::recall_margin`,
 /// `cull::RECALL_MAX_MOVE`). A result is used about `cull::RECALL_LEAD_FRAMES` frames after its
 /// test, so what counts is the largest turn and travel of the last few frames, not only the
@@ -912,6 +922,29 @@ mod recall_motion_tests {
         // A frame that is not stereo starts the history again.
         assert_eq!(motion.update(None, camera), None);
         assert_eq!(motion.update(eyes(90.0, Vec3::ZERO), camera), None);
+    }
+}
+
+#[cfg(test)]
+mod frame_blocker_tests {
+    use super::frame_blocker;
+    use crate::hud::{GuiScale, HudBatch};
+
+    #[test]
+    fn a_menu_that_blurs_a_screen_keeps_the_headsets_single_pass() {
+        let scale = GuiScale {
+            requested: 0,
+            unicode: false,
+        };
+        let hud = HudBatch::new([8, 1], scale);
+        let mut frame = super::super::pack_post::sky_visibility_tests::frame(&hud, &[]);
+        assert_eq!(frame_blocker(&frame), None);
+        frame.menu_blur = Some(5.0);
+        assert_eq!(frame_blocker(&frame), None);
+        // What an eye's pass would have to draw still stops it.
+        let line = [Default::default()];
+        frame.debug_crosshair = &line;
+        assert_eq!(frame_blocker(&frame), Some("debug crosshair"));
     }
 }
 

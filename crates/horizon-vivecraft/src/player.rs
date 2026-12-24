@@ -228,7 +228,7 @@ impl VrPlayer {
 
     /// `MCVR.poll`'s history updates, then `VRPlayer.postPoll`: new tracking data in room space.
     pub fn poll(&mut self, now_ms: u64, room: RoomPoses, s: &VrSettings) {
-        self.room = room;
+        let was_tracking = std::mem::replace(&mut self.room, room).tracking;
         self.data_settings = data_settings(s);
         let hmd = room.hmd;
         let eye = (room.eyes[0].pos + room.eyes[1].pos) * 0.5;
@@ -237,6 +237,10 @@ impl VrPlayer {
         self.histories.hmd_pivot.add(now_ms, pivot);
         self.histories.hmd.add(now_ms, eye);
         for c in 0..2 {
+            // Back in sight, the hand did not travel from where it was lost in one frame.
+            if room.tracking[c] && !was_tracking[c] {
+                self.histories.controller[c].clear();
+            }
             self.histories.controller[c].add(now_ms, room.aim[c].pos);
         }
         self.room_pre = self.data(s, DVec3::ZERO, 1.0, 0.0);
@@ -488,6 +492,43 @@ impl VrPlayer {
         )
     }
 
+    /// [`Self::freemove_direction`] as the stick a player facing `yaw` (Minecraft degrees)
+    /// needs to go there: `stick` is the controller's own (left, forward), turned by nothing yet.
+    pub fn free_move_stick(
+        &self,
+        s: &VrSettings,
+        [left, forward]: [f32; 2],
+        player: FreeMovePlayer,
+        yaw: f32,
+    ) -> [f32; 2] {
+        let dir = self.freemove_direction(
+            s,
+            true,
+            (f64::from(left), f64::from(forward)),
+            1.0,
+            player.flying,
+            player.swimming,
+            player.passenger,
+            false,
+            !player.on_ground,
+            player.run_in_place,
+            1.0,
+        );
+        // The game's yaw frame: forward is (-sin, cos), left (cos, sin).
+        let (sin, cos) = f64::from(yaw).to_radians().sin_cos();
+        let out = [
+            (dir.x * cos + dir.z * sin) as f32,
+            (dir.x * -sin + dir.z * cos) as f32,
+        ];
+        // The speed multipliers are the movement code's.
+        let length = out[0].hypot(out[1]);
+        if length > 1.0 {
+            out.map(|v| v / length)
+        } else {
+            out
+        }
+    }
+
     /// `doPermanentLookOverride`: the yaw and pitch (Minecraft degrees) the player entity gets.
     pub fn look_override(
         &self,
@@ -530,6 +571,17 @@ impl VrPlayer {
             }),
         }
     }
+}
+
+/// What the player is doing, for [`VrPlayer::free_move_stick`].
+#[derive(Clone, Copy, Debug, Default)]
+pub struct FreeMovePlayer {
+    pub flying: bool,
+    pub swimming: bool,
+    pub passenger: bool,
+    pub on_ground: bool,
+    /// `RunTracker`'s yaw (radians) and speed.
+    pub run_in_place: (f32, f32),
 }
 
 /// What the player is doing, for `doPermanentLookOverride`.
@@ -792,6 +844,22 @@ mod tests {
             ),
             0.0
         );
+    }
+
+    #[test]
+    fn a_controller_found_again_did_not_fly_there() {
+        let s = VrSettings::default();
+        let mut p = VrPlayer::new(&s);
+        let mut room = poses(Vec3::new(0.0, 1.6, 0.0));
+        p.poll(0, room, &s);
+        room.tracking[0] = false;
+        p.poll(20, room, &s);
+        room.tracking[0] = true;
+        room.aim[0].pos += Vec3::X;
+        p.poll(40, room, &s);
+        assert_eq!(p.histories.controller[0].average_speed(40, 0.33), 0.0);
+        // The other hand's history goes on.
+        assert_eq!(p.histories.controller[1].span_ms(40, 0.33), 40);
     }
 
     #[test]

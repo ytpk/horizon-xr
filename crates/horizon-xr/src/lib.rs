@@ -18,7 +18,7 @@
 use ash::vk::{self, Handle};
 use glam::{Quat, Vec3};
 use horizon_client_input::gamepad::{Button, PadState};
-use horizon_client_input::headset::{self as input, FreeMove};
+use horizon_client_input::headset as input;
 use horizon_client_render::gfx::headset::{EyePose, Headset, HiddenArea, Layers, Targets};
 use horizon_vivecraft::gui::{
     HudInput, Placement, ScreenKind, place_hud, place_screen, static_screen, touched_hotbar_slot,
@@ -37,6 +37,7 @@ mod layer_filter;
 mod panel;
 mod permission;
 mod platform;
+mod screen_buttons;
 mod screen_grab;
 mod spacewarp;
 mod tracking;
@@ -133,10 +134,10 @@ struct Session {
     last_time: Option<xr::Time>,
     /// The refresh rate and performance levels were asked for (once running:
     /// asked before, Quest keeps the system's 120 Hz), and the rate and the
-    /// CPU and GPU level asked (`None` without XR_EXT_performance_settings).
+    /// CPU and GPU level the runtime took (none without XR_EXT_performance_settings).
     tuned: bool,
-    rate: Option<f32>,
-    perf: Option<xr::sys::PerfSettingsLevelEXT>,
+    rate: platform::Asked<f32>,
+    perf: platform::Asked<xr::sys::PerfSettingsLevelEXT>,
     spacewarp: spacewarp::SpaceWarp,
     /// Snap and smooth turning, after `MCVR.processBindings`.
     turning: Turning,
@@ -148,6 +149,8 @@ struct Session {
     logged_hands: bool,
     started: std::time::Instant,
     quit_asked: bool,
+    /// The game was asked to save and quit (`leave`).
+    leaving: bool,
     /// The off-hand controller points the menu's cursor (Visor's `VRCursorHandler`: the hand
     /// that last clicked), the main one otherwise.
     cursor_off: bool,
@@ -158,6 +161,8 @@ struct Session {
     handles_at: Option<(Vec3, Quat, f32, f32)>,
     /// The two triggers as of the last menu frame, for the click that hands the cursor over.
     cursor_triggers: [bool; 2],
+    /// The clicks that are a screen's own, not the press that opened it.
+    screen_buttons: screen_buttons::ScreenButtons,
     /// Y (or Menu) was down last frame: it opens Visor's game menu once per press.
     menu_button: bool,
     keyboard_button: bool,
@@ -541,8 +546,8 @@ impl Quest {
             hud_at: None,
             last_time: None,
             tuned: false,
-            rate: None,
-            perf: None,
+            rate: Default::default(),
+            perf: Default::default(),
             spacewarp: spacewarp::SpaceWarp::new(&self.instance, self.system, &formats),
             turning: Turning::default(),
             hidden: None,
@@ -550,10 +555,12 @@ impl Quest {
             logged_hands: false,
             started: std::time::Instant::now(),
             quit_asked: false,
+            leaving: false,
             cursor_off: false,
             grab: Default::default(),
             handles_at: None,
             cursor_triggers: [false; 2],
+            screen_buttons: Default::default(),
             menu_button: false,
             keyboard_button: false,
             pending: None,
@@ -629,10 +636,10 @@ impl Session {
                 .to_owned()
         });
         let level = platform::perf_level(Some(wanted.as_str()));
-        if self.perf == Some(level) {
+        let now = std::time::Instant::now();
+        if !self.perf.due(level, now) {
             return;
         }
-        self.perf = Some(level);
         let session = &self.session;
         let mut failed = false;
         for domain in [
@@ -649,6 +656,7 @@ impl Session {
                 log::warn!("Horizon XR: performance level {level:?} for {domain:?}: {result}");
             }
         }
+        self.perf.answered(level, !failed, now);
         if !failed {
             log::info!("Horizon XR: CPU and GPU performance level {level:?} set");
         }
@@ -976,6 +984,26 @@ fn scaled_world_offset(relative: Vec3, rest: Vec3, scale: f32) -> Vec3 {
     relative * scale + Vec3::new(0.0, (scale - 1.0) * rest.y, 0.0)
 }
 
+/// The runtime's events after which there is no session to come back to.
+fn closes_the_app(event: &xr::Event<'_>) -> bool {
+    match event {
+        xr::Event::SessionStateChanged(change) => matches!(
+            change.state(),
+            xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING
+        ),
+        xr::Event::InstanceLossPending(_) => true,
+        _ => false,
+    }
+}
+
+/// The stick the pad walks with: the controller's own. The game alone turns it onto the head's
+/// or the off hand's direction (`VrPlayer::free_move_stick`); turned here as well, the player
+/// drifted by the angle between the main hand and that direction. In Visor's teleport mode the
+/// stick aims the arc (the game reads `input::move_stick`) and does not walk.
+fn walk_stick(stick: [f32; 2], menu: bool, teleports: bool) -> [f32; 2] {
+    if teleports && !menu { [0.0; 2] } else { stick }
+}
+
 fn neutral_rest_height(
     settings: &horizon_vivecraft::settings::VrSettings,
     tracked_eye: f32,
@@ -1027,13 +1055,23 @@ impl Session {
                     break;
                 }
             };
+            if closes_the_app(&event) {
+                self.leave();
+            }
             match event {
                 xr::Event::SessionStateChanged(change) => {
                     self.state = change.state();
                     log::info!("Horizon XR: session {:?}", self.state);
                     match self.state {
                         xr::SessionState::READY => match self.session.begin(VIEW_TYPE) {
-                            Ok(_) => self.running = true,
+                            Ok(_) => {
+                                self.running = true;
+                                // Back from a sleep, the display and the clocks are at the
+                                // system's own again.
+                                self.tuned = false;
+                                self.rate = Default::default();
+                                self.perf = Default::default();
+                            }
                             Err(e) => log::error!("Horizon XR: beginning the session: {e}"),
                         },
                         xr::SessionState::STOPPING => {
@@ -1041,25 +1079,6 @@ impl Session {
                             if let Err(e) = self.session.end() {
                                 log::warn!("Horizon XR: ending the session: {e}");
                             }
-                        }
-                        xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING => {
-                            self.running = false;
-                            input::set_active(false);
-                            // The system closed the app (the headset's menu, Quit): the
-                            // game saves the world and leaves, as the window's close
-                            // would; if that takes too long, the process goes anyway.
-                            log::info!(
-                                "Horizon XR: the runtime ended the session; saving and quitting"
-                            );
-                            input::request_quit();
-                            std::thread::spawn(|| {
-                                std::thread::sleep(std::time::Duration::from_secs(
-                                    QUIT_GRACE_SECONDS,
-                                ));
-                                log::warn!("Horizon XR: the game did not quit in time; exiting");
-                                horizon_client_render::logging::flush();
-                                std::process::exit(0);
-                            });
                         }
                         _ => {}
                     }
@@ -1092,13 +1111,30 @@ impl Session {
                     self.recenter_at = Some(event.change_time());
                 }
                 xr::Event::InstanceLossPending(_) => {
-                    log::warn!("Horizon XR: the OpenXR instance is going away; exiting");
-                    horizon_client_render::logging::flush();
-                    std::process::exit(0);
+                    log::warn!("Horizon XR: the OpenXR instance is going away");
                 }
                 _ => {}
             }
         }
+    }
+
+    /// The system closed the app (the headset's menu, Quit) or its VR service restarts: the game
+    /// saves the world and leaves, as the window's close would; if that takes too long, the
+    /// process goes anyway.
+    fn leave(&mut self) {
+        self.running = false;
+        input::set_active(false);
+        if std::mem::replace(&mut self.leaving, true) {
+            return;
+        }
+        log::info!("Horizon XR: the runtime ended the session; saving and quitting");
+        input::request_quit();
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(QUIT_GRACE_SECONDS));
+            log::warn!("Horizon XR: the game did not quit in time; exiting");
+            horizon_client_render::logging::flush();
+            std::process::exit(0);
+        });
     }
 
     /// The head, the controllers and the pointer at `time`, for the game.
@@ -1225,6 +1261,8 @@ impl Session {
             input::set_pointer(None);
             input::set_pointer_distance(None);
             input::set_pointer_buttons([false; 2]);
+            // What is down when the input comes back was not pressed on the screen either.
+            self.screen_buttons = Default::default();
             input::set_hands([None; 2]);
             input::set_room(None);
             input::set_buttons(Default::default());
@@ -1313,31 +1351,9 @@ impl Session {
         } else {
             (sticks[move_hand], sticks[turn_hand])
         };
-        // The game walks along the player's yaw, which follows the aim: the stick's
-        // forward is turned onto the off hand's or the head's direction instead.
-        let forward = match settings.free_move_mode(false) {
-            FreeMove::Hmd => None,
-            _ => controls.aim[off].map(|(_, q)| q),
-        }
-        .or(head_pose.map(|(q, _)| q));
-        let move_stick = match aim.zip(forward) {
-            Some((aim, forward)) if !menu => {
-                let turn = (input::angles(forward)[0] - input::angles(aim)[0]).to_radians();
-                let [x, y] = move_stick;
-                let (sin, cos) = turn.sin_cos();
-                [x * cos + y * sin, -x * sin + y * cos]
-            }
-            _ => move_stick,
-        };
         input::set_move_stick(move_stick);
-        // In Visor's teleport mode the stick aims the arc (the game reads it from the pad it
-        // gave back) and does not walk.
         let mut pad = PadState {
-            left: if input::stick_teleports() && !menu {
-                [0.0; 2]
-            } else {
-                move_stick
-            },
+            left: walk_stick(move_stick, menu, input::stick_teleports()),
             // The view follows the head and the aim the hand: the stick only turns
             // the body (`snap_turn`), except in menus where it scrolls.
             right: if menu { turn_stick } else { [0.0; 2] },
@@ -1512,6 +1528,10 @@ impl Session {
                 self.controls.buzz(&self.session, hand, strength, seconds);
             }
         }
+        let clicks = self.screen_buttons.update(
+            menu,
+            std::array::from_fn(|hand| (controls.triggers[hand], faces[hand].0)),
+        );
         if menu {
             // The handles under a screen: a trigger down on one holds it (`VROverlayGameScreen`).
             let mut holding = false;
@@ -1521,7 +1541,7 @@ impl Session {
                     panel,
                     controls.aim,
                     controls.grip,
-                    [controls.triggers[0] > 0.5, controls.triggers[1] > 0.5],
+                    clicks.map(|c| c.trigger),
                     input::world_scale(),
                 );
                 holding = up.dragging || up.resizing;
@@ -1539,7 +1559,7 @@ impl Session {
                 input::set_screen_handles(input::ScreenHandles::default());
             }
             // The hand that clicks takes the cursor (`MouseClickHandler.processCursorUpdate`).
-            let triggers = [controls.triggers[main] > 0.5, controls.triggers[off] > 0.5];
+            let triggers = [clicks[main].trigger, clicks[off].trigger];
             let hits = |hand: usize| {
                 self.panel
                     .as_ref()
@@ -1562,7 +1582,7 @@ impl Session {
             input::set_pointer(at.map(|(at, _)| at));
             input::set_pointer_distance(at.map(|(_, d)| d));
             // The trigger is the left click; A (main hand) and X (off hand) the right.
-            let right = faces[hand].0;
+            let right = clicks[hand].primary;
             input::set_pointer_buttons([
                 triggers[usize::from(self.cursor_off)] && !holding && at.is_some(),
                 right,
@@ -2878,6 +2898,82 @@ mod tests {
                 "{case:?}"
             );
         }
+    }
+
+    #[test]
+    fn the_stick_walks_to_the_head_or_the_off_hand_wherever_the_main_hand_points() {
+        use horizon_vivecraft::player::{FreeMovePlayer, VrPlayer};
+        use horizon_vivecraft::vr_data::RoomPoses;
+        let pose = |yaw: f32| RoomPose {
+            pos: Vec3::Y * 1.6,
+            rot: Quat::from_rotation_y(-yaw.to_radians()),
+        };
+        // Yaws in the room (degrees, positive to the right): the main hand 90 to the right of the
+        // head, the off hand 60 to its left. The room faces `body` in the world.
+        let (head, main, off, body) = (10.0_f32, 100.0_f32, -50.0_f32, 30.0_f32);
+        let room = RoomPoses {
+            hmd: pose(head),
+            eyes: [pose(head); 2],
+            aim: [pose(main), pose(off)],
+            hand: [pose(main), pose(off)],
+            tracking: [true; 2],
+        };
+        let player = FreeMovePlayer {
+            on_ground: true,
+            ..Default::default()
+        };
+        for (mode, wanted) in [("HMD", head), ("CONTROLLER", off)] {
+            let mut settings = horizon_vivecraft::settings::VrSettings::default();
+            settings.set("vrFreeMoveMode", mode);
+            let mut vr = VrPlayer::new(&settings);
+            vr.world_rotation = 180.0 - body;
+            vr.poll(0, room, &settings);
+            vr.pre_tick(&settings, 1.0, false);
+            // Forward, then right: a quarter turn from it.
+            for (stick, turn) in [([0.0, 1.0], 0.0), ([1.0, 0.0], 90.0)] {
+                let pad = walk_stick(stick, false, false);
+                let axes = horizon_client_input::gamepad::move_vector(pad, 0.0).unwrap();
+                // The player faces along the main hand.
+                let yaw = body + input::angles(pose(main).rot)[0];
+                let [left, forward] = vr.free_move_stick(&settings, axes, player, yaw);
+                // The way the player goes, in the world: `yaw` less the stick's own angle.
+                let goes = yaw - left.atan2(forward).to_degrees();
+                let miss = (goes - (body + wanted + turn) + 180.0).rem_euclid(360.0) - 180.0;
+                assert!(miss.abs() < 1e-3, "{mode} {stick:?}: {miss} degrees off");
+                assert!((left.hypot(forward) - 1.0).abs() < 1e-4);
+            }
+        }
+        // Teleporting, the stick aims the arc; a menu keeps it for scrolling.
+        assert_eq!(walk_stick([0.0, 1.0], false, true), [0.0; 2]);
+        assert_eq!(walk_stick([0.0, 1.0], true, true), [0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_restarting_vr_service_saves_and_quits_like_the_systems_quit() {
+        use xr::sys::{self, Handle};
+        let state = |state: xr::SessionState| {
+            let raw = sys::EventDataSessionStateChanged {
+                ty: sys::EventDataSessionStateChanged::TYPE,
+                next: std::ptr::null(),
+                session: sys::Session::from_raw(0),
+                state,
+                time: xr::Time::from_nanos(0),
+            };
+            // Safety: a whole event of that type, only read here.
+            closes_the_app(&xr::Event::SessionStateChanged(unsafe {
+                xr::SessionStateChanged::new(&raw)
+            }))
+        };
+        assert!(state(xr::SessionState::EXITING) && state(xr::SessionState::LOSS_PENDING));
+        assert!(!state(xr::SessionState::STOPPING) && !state(xr::SessionState::FOCUSED));
+        let raw = sys::EventDataInstanceLossPending {
+            ty: sys::EventDataInstanceLossPending::TYPE,
+            next: std::ptr::null(),
+            loss_time: xr::Time::from_nanos(0),
+        };
+        // Safety: as above.
+        let loss = unsafe { xr::InstanceLossPending::new(&raw) };
+        assert!(closes_the_app(&xr::Event::InstanceLossPending(loss)));
     }
 
     #[test]

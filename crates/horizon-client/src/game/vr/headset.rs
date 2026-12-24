@@ -138,7 +138,7 @@ impl Game<'_> {
         self.visor_late_login();
         self.visor_update_two_handed();
         if !headset::active() {
-            self.vr_clear_room_tracking();
+            self.vr_clear_room_tracking(super::vr::TrackingBreak::Lost);
             return;
         }
         // Visor's keyboard: the rays and triggers on its keys (before the screen's pointer, so a
@@ -215,9 +215,9 @@ impl Game<'_> {
         } else {
             [false; 2]
         };
-        // A trigger the radial menu took (its button opened this screen) clicks nothing here
-        // until it is let go (`ignorePressesNextFrame`).
-        if self.vr_radial_triggers()[usize::from(headset::pointer_off())] {
+        // A trigger the radial menu or a gesture took (its press opened this screen) clicks
+        // nothing here until it is let go (`ignorePressesNextFrame`).
+        if self.headset_taken_triggers()[usize::from(headset::pointer_off())] {
             buttons[0] = false;
         }
         // Over the on-screen keyboard the pointer types (Vivecraft's keyboard).

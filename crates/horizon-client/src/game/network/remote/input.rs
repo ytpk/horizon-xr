@@ -311,7 +311,16 @@ impl Game<'_> {
     /// player itself). Vanilla reaches it both when the use key is let go and,
     /// in the same tick, when a keybind opens a screen.
     pub(super) fn release_remote_use_body(&mut self) {
+        // A Vivecraft server gives the arrow the draw between the hands (`BowModule.onRelease`),
+        // which goes back to none for a bow shot without them.
+        let draw = self.headset_take_bow_shot();
+        if let Some(draw) = draw {
+            self.vivecraft_send(&horizon_vivecraft::network::C2s::Draw(draw));
+        }
         self.send_action(6);
+        if draw.is_some() {
+            self.vivecraft_send(&horizon_vivecraft::network::C2s::Draw(0.0));
+        }
         // a mod's Stop may skip the item's release, and a mod's own release follows.
         let hand = self.used_hand();
         if let Some((slot, ticks)) = self.using.take()
@@ -327,6 +336,27 @@ impl Game<'_> {
                 }
                 g.mod_release_using(&stack, ticks);
             });
+        }
+    }
+    /// Ends an item's use without letting go of it, so that a drawn bow does not shoot. The
+    /// server has no packet for that, but stops the use when the held slot changes
+    /// (`handleSetCarriedItem`), or for the off hand when the hands swap: both go there and back.
+    pub(super) fn cancel_remote_use_body(&mut self) {
+        match self.used_hand() {
+            Some(Hand::Main) => {
+                self.remote_send_carried();
+                let next = (self.selected + 1) % 9;
+                for slot in [next, self.selected] {
+                    self.send_play(S::SetCarriedItem(play::SetCarriedItem {
+                        slot: slot as i16,
+                    }));
+                }
+            }
+            Some(Hand::Off) => {
+                self.send_action(7);
+                self.send_action(7);
+            }
+            None => {}
         }
     }
     /// ClientPacketListener.sendChat / sendCommand, signed with a chat
