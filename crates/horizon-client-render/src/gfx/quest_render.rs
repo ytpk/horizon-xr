@@ -558,7 +558,9 @@ impl Renderer {
                     })
                     .collect();
                 vr_profile::record(vr_profile::Stage::Hud, hud_started.elapsed());
-                let mut images = vec![&eyes[0].0, &eyes[1].0];
+                // A native array is one image that holds both eyes.
+                let mut images = vec![&eyes[0].0];
+                images.extend((!native_array).then_some(&eyes[1].0));
                 images.extend(hud.as_ref());
                 images.extend(overlays.iter());
                 images.extend(upload.as_ref().map(|u| &u.0));
