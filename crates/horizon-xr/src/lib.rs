@@ -149,6 +149,8 @@ struct Session {
     logged_hands: bool,
     started: std::time::Instant,
     quit_asked: bool,
+    /// The game was asked to save and quit (`leave`).
+    leaving: bool,
     /// The off-hand controller points the menu's cursor (Visor's `VRCursorHandler`: the hand
     /// that last clicked), the main one otherwise.
     cursor_off: bool,
@@ -553,6 +555,7 @@ impl Quest {
             logged_hands: false,
             started: std::time::Instant::now(),
             quit_asked: false,
+            leaving: false,
             cursor_off: false,
             grab: Default::default(),
             handles_at: None,
@@ -981,6 +984,18 @@ fn scaled_world_offset(relative: Vec3, rest: Vec3, scale: f32) -> Vec3 {
     relative * scale + Vec3::new(0.0, (scale - 1.0) * rest.y, 0.0)
 }
 
+/// The runtime's events after which there is no session to come back to.
+fn closes_the_app(event: &xr::Event<'_>) -> bool {
+    match event {
+        xr::Event::SessionStateChanged(change) => matches!(
+            change.state(),
+            xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING
+        ),
+        xr::Event::InstanceLossPending(_) => true,
+        _ => false,
+    }
+}
+
 /// The stick the pad walks with: the controller's own. The game alone turns it onto the head's
 /// or the off hand's direction (`VrPlayer::free_move_stick`); turned here as well, the player
 /// drifted by the angle between the main hand and that direction. In Visor's teleport mode the
@@ -1040,6 +1055,9 @@ impl Session {
                     break;
                 }
             };
+            if closes_the_app(&event) {
+                self.leave();
+            }
             match event {
                 xr::Event::SessionStateChanged(change) => {
                     self.state = change.state();
@@ -1061,25 +1079,6 @@ impl Session {
                             if let Err(e) = self.session.end() {
                                 log::warn!("Horizon XR: ending the session: {e}");
                             }
-                        }
-                        xr::SessionState::EXITING | xr::SessionState::LOSS_PENDING => {
-                            self.running = false;
-                            input::set_active(false);
-                            // The system closed the app (the headset's menu, Quit): the
-                            // game saves the world and leaves, as the window's close
-                            // would; if that takes too long, the process goes anyway.
-                            log::info!(
-                                "Horizon XR: the runtime ended the session; saving and quitting"
-                            );
-                            input::request_quit();
-                            std::thread::spawn(|| {
-                                std::thread::sleep(std::time::Duration::from_secs(
-                                    QUIT_GRACE_SECONDS,
-                                ));
-                                log::warn!("Horizon XR: the game did not quit in time; exiting");
-                                horizon_client_render::logging::flush();
-                                std::process::exit(0);
-                            });
                         }
                         _ => {}
                     }
@@ -1112,13 +1111,30 @@ impl Session {
                     self.recenter_at = Some(event.change_time());
                 }
                 xr::Event::InstanceLossPending(_) => {
-                    log::warn!("Horizon XR: the OpenXR instance is going away; exiting");
-                    horizon_client_render::logging::flush();
-                    std::process::exit(0);
+                    log::warn!("Horizon XR: the OpenXR instance is going away");
                 }
                 _ => {}
             }
         }
+    }
+
+    /// The system closed the app (the headset's menu, Quit) or its VR service restarts: the game
+    /// saves the world and leaves, as the window's close would; if that takes too long, the
+    /// process goes anyway.
+    fn leave(&mut self) {
+        self.running = false;
+        input::set_active(false);
+        if std::mem::replace(&mut self.leaving, true) {
+            return;
+        }
+        log::info!("Horizon XR: the runtime ended the session; saving and quitting");
+        input::request_quit();
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(QUIT_GRACE_SECONDS));
+            log::warn!("Horizon XR: the game did not quit in time; exiting");
+            horizon_client_render::logging::flush();
+            std::process::exit(0);
+        });
     }
 
     /// The head, the controllers and the pointer at `time`, for the game.
@@ -2930,6 +2946,34 @@ mod tests {
         // Teleporting, the stick aims the arc; a menu keeps it for scrolling.
         assert_eq!(walk_stick([0.0, 1.0], false, true), [0.0; 2]);
         assert_eq!(walk_stick([0.0, 1.0], true, true), [0.0, 1.0]);
+    }
+
+    #[test]
+    fn a_restarting_vr_service_saves_and_quits_like_the_systems_quit() {
+        use xr::sys::{self, Handle};
+        let state = |state: xr::SessionState| {
+            let raw = sys::EventDataSessionStateChanged {
+                ty: sys::EventDataSessionStateChanged::TYPE,
+                next: std::ptr::null(),
+                session: sys::Session::from_raw(0),
+                state,
+                time: xr::Time::from_nanos(0),
+            };
+            // Safety: a whole event of that type, only read here.
+            closes_the_app(&xr::Event::SessionStateChanged(unsafe {
+                xr::SessionStateChanged::new(&raw)
+            }))
+        };
+        assert!(state(xr::SessionState::EXITING) && state(xr::SessionState::LOSS_PENDING));
+        assert!(!state(xr::SessionState::STOPPING) && !state(xr::SessionState::FOCUSED));
+        let raw = sys::EventDataInstanceLossPending {
+            ty: sys::EventDataInstanceLossPending::TYPE,
+            next: std::ptr::null(),
+            loss_time: xr::Time::from_nanos(0),
+        };
+        // Safety: as above.
+        let loss = unsafe { xr::InstanceLossPending::new(&raw) };
+        assert!(closes_the_app(&xr::Event::InstanceLossPending(loss)));
     }
 
     #[test]
