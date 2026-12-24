@@ -37,6 +37,7 @@ mod layer_filter;
 mod panel;
 mod permission;
 mod platform;
+mod screen_buttons;
 mod screen_grab;
 mod spacewarp;
 mod tracking;
@@ -158,6 +159,8 @@ struct Session {
     handles_at: Option<(Vec3, Quat, f32, f32)>,
     /// The two triggers as of the last menu frame, for the click that hands the cursor over.
     cursor_triggers: [bool; 2],
+    /// The clicks that are a screen's own, not the press that opened it.
+    screen_buttons: screen_buttons::ScreenButtons,
     /// Y (or Menu) was down last frame: it opens Visor's game menu once per press.
     menu_button: bool,
     keyboard_button: bool,
@@ -554,6 +557,7 @@ impl Quest {
             grab: Default::default(),
             handles_at: None,
             cursor_triggers: [false; 2],
+            screen_buttons: Default::default(),
             menu_button: false,
             keyboard_button: false,
             pending: None,
@@ -1233,6 +1237,8 @@ impl Session {
             input::set_pointer(None);
             input::set_pointer_distance(None);
             input::set_pointer_buttons([false; 2]);
+            // What is down when the input comes back was not pressed on the screen either.
+            self.screen_buttons = Default::default();
             input::set_hands([None; 2]);
             input::set_room(None);
             input::set_buttons(Default::default());
@@ -1498,6 +1504,10 @@ impl Session {
                 self.controls.buzz(&self.session, hand, strength, seconds);
             }
         }
+        let clicks = self.screen_buttons.update(
+            menu,
+            std::array::from_fn(|hand| (controls.triggers[hand], faces[hand].0)),
+        );
         if menu {
             // The handles under a screen: a trigger down on one holds it (`VROverlayGameScreen`).
             let mut holding = false;
@@ -1507,7 +1517,7 @@ impl Session {
                     panel,
                     controls.aim,
                     controls.grip,
-                    [controls.triggers[0] > 0.5, controls.triggers[1] > 0.5],
+                    clicks.map(|c| c.trigger),
                     input::world_scale(),
                 );
                 holding = up.dragging || up.resizing;
@@ -1525,7 +1535,7 @@ impl Session {
                 input::set_screen_handles(input::ScreenHandles::default());
             }
             // The hand that clicks takes the cursor (`MouseClickHandler.processCursorUpdate`).
-            let triggers = [controls.triggers[main] > 0.5, controls.triggers[off] > 0.5];
+            let triggers = [clicks[main].trigger, clicks[off].trigger];
             let hits = |hand: usize| {
                 self.panel
                     .as_ref()
@@ -1548,7 +1558,7 @@ impl Session {
             input::set_pointer(at.map(|(at, _)| at));
             input::set_pointer_distance(at.map(|(_, d)| d));
             // The trigger is the left click; A (main hand) and X (off hand) the right.
-            let right = faces[hand].0;
+            let right = clicks[hand].primary;
             input::set_pointer_buttons([
                 triggers[usize::from(self.cursor_off)] && !holding && at.is_some(),
                 right,
