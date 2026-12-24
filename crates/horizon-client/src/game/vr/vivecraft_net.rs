@@ -23,8 +23,6 @@ use horizon_vivecraft::{
 #[derive(Default)]
 pub(super) struct VivecraftNet {
     pub(super) net: ClientNet,
-    /// The calibrated height (metres); Vivecraft's default until calibrated.
-    pub(super) user_height: Option<f32>,
     /// What the server forces over the player's own settings (`VRSettings.overrides`).
     pub(super) overrides: ServerOverrides,
     /// The settings the headset side sees: the player's, or with the overrides laid over.
@@ -310,11 +308,11 @@ impl Game<'_> {
             fbt_mode: FbtMode::ArmsOnly,
             ..VrPlayerState::default()
         };
-        let height = *self.vivecraft.user_height.get_or_insert(1.52);
-        let sent = self
-            .vivecraft
-            .net
-            .player_updates(&state, headset::world_scale(), height);
+        let sent = self.vivecraft.net.player_updates(
+            &state,
+            headset::world_scale(),
+            &headset::settings(),
+        );
         for p in &sent {
             self.vivecraft_send(p);
         }

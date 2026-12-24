@@ -10,6 +10,7 @@ use crate::network::{
     C2s, ClimbeyBlockmode, FbtMode, MAX_SUPPORTED_NETWORK_PROTOCOL, MIN_SUPPORTED_NETWORK_PROTOCOL,
     NetworkVersion, S2c, VrBodyPart, VrPlayerState,
 };
+use crate::settings::VrSettings;
 use glam::Vec3;
 use std::collections::HashMap;
 
@@ -264,13 +265,13 @@ impl ClientNet {
     }
 
     /// `sendVRPlayerPositions`: the payloads to send this tick. `state` is the local
-    /// player's state (positions relative to the player's feet), `user_height` the
-    /// calibrated height in metres. Nothing is sent until the server asked for data.
+    /// player's state (positions relative to the player's feet), `settings` hold the
+    /// calibrated height. Nothing is sent until the server asked for data.
     pub fn player_updates(
         &mut self,
         state: &VrPlayerState,
         world_scale: f32,
-        user_height: f32,
+        settings: &VrSettings,
     ) -> Vec<C2s> {
         let mut out = Vec::new();
         if !self.server_wants_data {
@@ -280,6 +281,7 @@ impl ClientNet {
             out.push(C2s::WorldScale(world_scale));
             self.worldscale_last = world_scale;
         }
+        let user_height = crate::player::player_height(settings);
         if user_height != self.height_last {
             out.push(C2s::Height(user_height / DEFAULT_HEIGHT));
             self.height_last = user_height;
@@ -418,23 +420,28 @@ mod tests {
     #[test]
     fn nothing_is_sent_before_the_server_asks() {
         let mut net = ClientNet::default();
-        assert!(net.player_updates(&state(), 1.0, 1.7).is_empty());
+        let mut settings = VrSettings::default();
+        settings.set_float("manualCalibration", 1.7);
+        assert!(net.player_updates(&state(), 1.0, &settings).is_empty());
         net.handle(S2c::RequestData);
         net.handle(S2c::NetworkVersion(NetworkVersion::ClimbeyJump));
-        let sent = net.player_updates(&state(), 1.0, 1.7);
+        let sent = net.player_updates(&state(), 1.0, &settings);
         assert!(matches!(sent[0], C2s::WorldScale(_)));
         assert!(matches!(sent[1], C2s::Height(h) if (h - 1.7 / 1.52).abs() < 1e-6));
         assert!(matches!(sent[2], C2s::VrPlayerState(_)));
         // Scale and height only go out when they change.
-        let sent = net.player_updates(&state(), 1.0, 1.7);
+        let sent = net.player_updates(&state(), 1.0, &settings);
         assert_eq!(sent.len(), 1);
+        settings.set_float("manualCalibration", 1.8);
+        let sent = net.player_updates(&state(), 1.0, &settings);
+        assert!(matches!(sent[0], C2s::Height(h) if (h - 1.8 / 1.52).abs() < 1e-6));
     }
 
     #[test]
     fn legacy_servers_get_three_packets() {
         let mut net = ClientNet::default();
         net.handle(S2c::RequestData);
-        let sent = net.player_updates(&state(), 1.0, 1.52);
+        let sent = net.player_updates(&state(), 1.0, &VrSettings::default());
         let ids: Vec<_> = sent.iter().map(|p| p.id().unwrap() as u8).collect();
         assert_eq!(ids, vec![5, 12, 3, 4, 2]);
     }

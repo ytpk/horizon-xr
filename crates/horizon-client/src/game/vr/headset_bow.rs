@@ -24,6 +24,8 @@ pub(super) struct Bow {
     drawing: bool,
     /// How far it is drawn, 0..1.
     draw: f32,
+    /// How far it was drawn as the string was let go, until the release goes to the server.
+    let_go: Option<f32>,
     /// Vivecraft's tracker: the notch, the draw and the haptics.
     tracker: BowTracker,
 }
@@ -163,11 +165,13 @@ impl Game<'_> {
         let state = &mut self.pad.headset.bow;
         state.notched = notched;
         if state.drawing && !trigger {
+            state.let_go = Some(state.draw);
             self.headset_bow_release(event_loop, id);
             return true;
         }
         if !state.drawing && notched && trigger {
             state.drawing = true;
+            state.let_go = None;
             self.headset_bow_click(event_loop, id, ElementState::Pressed);
         }
         let state = &mut self.pad.headset.bow;
@@ -177,6 +181,12 @@ impl Game<'_> {
             0.0
         };
         notched || state.drawing
+    }
+
+    /// How far the string was drawn, once, as the arrow leaves (`BowModule.onRelease`).
+    pub(in crate::game) fn headset_take_bow_shot(&mut self) -> Option<f32> {
+        let shot = self.pad.headset.bow.let_go.take()?;
+        self.headset_holds_bow().then_some(shot)
     }
 
     fn headset_bow_release(&mut self, event_loop: &dyn EventLoopCtl, id: winit::window::WindowId) {
