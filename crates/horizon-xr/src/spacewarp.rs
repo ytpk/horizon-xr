@@ -270,14 +270,13 @@ impl Session {
             return;
         }
         let wanted = cadence().display;
-        if self.rate == Some(wanted) {
+        let now = std::time::Instant::now();
+        if !self.rate.due(wanted, now) {
             return;
         }
-        self.rate = Some(wanted);
-        let rates = self
-            .session
-            .enumerate_display_refresh_rates()
-            .unwrap_or_default();
+        let offered = self.session.enumerate_display_refresh_rates();
+        let mut taken = offered.is_ok();
+        let rates = offered.unwrap_or_default();
         let current = self.session.get_display_refresh_rate().ok();
         horizon_client_input::headset_display::update(|info| {
             info.rates = rates.clone();
@@ -290,8 +289,10 @@ impl Session {
         if let Some(rate) = platform::nearest_rate(&rates, wanted)
             && let Err(e) = self.session.request_display_refresh_rate(rate)
         {
+            taken = false;
             log::warn!("Horizon XR: refresh rate {rate} Hz: {e}");
         }
+        self.rate.answered(wanted, taken, now);
     }
 }
 

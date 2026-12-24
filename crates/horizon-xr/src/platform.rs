@@ -2,6 +2,7 @@
 //! pure decisions (the OpenXR calls are in `lib.rs`): which of the offered rates is nearest the
 //! wanted one, whether 120 Hz is among them, and which level `HORIZON_XR_PERF` names.
 use openxr as xr;
+use std::time::{Duration, Instant};
 
 /// The offered rate nearest `wanted`, the lower one when two are as near.
 pub fn nearest_rate(rates: &[f32], wanted: f32) -> Option<f32> {
@@ -43,9 +44,66 @@ pub fn perf_level(text: Option<&str>) -> xr::sys::PerfSettingsLevelEXT {
     }
 }
 
+/// Something the runtime is asked to set: asked again when the wanted value changes, when the
+/// session starts anew (the headset forgets it asleep), and a while after a refusal.
+#[derive(Clone, Copy, Debug)]
+pub struct Asked<T> {
+    set: Option<T>,
+    refused: Option<(T, Instant)>,
+}
+
+/// How long a refused value waits: asked each frame, it would fill the log.
+const ASK_AGAIN: Duration = Duration::from_secs(10);
+
+impl<T> Default for Asked<T> {
+    fn default() -> Self {
+        Self {
+            set: None,
+            refused: None,
+        }
+    }
+}
+
+impl<T: Copy + PartialEq> Asked<T> {
+    /// Whether `wanted` is to be asked for now.
+    pub fn due(&self, wanted: T, now: Instant) -> bool {
+        self.set != Some(wanted)
+            && self
+                .refused
+                .is_none_or(|(value, at)| value != wanted || now >= at + ASK_AGAIN)
+    }
+
+    /// The runtime's answer: only a value it took is remembered as set.
+    pub fn answered(&mut self, wanted: T, taken: bool, now: Instant) {
+        (self.set, self.refused) = if taken {
+            (Some(wanted), None)
+        } else {
+            (None, Some((wanted, now)))
+        };
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_value_is_asked_until_it_is_taken_and_again_in_a_new_session() {
+        let start = Instant::now();
+        let mut rate = Asked::default();
+        assert!(rate.due(90.0, start));
+        // Refused: not remembered as set, but not asked on every frame either.
+        rate.answered(90.0, false, start);
+        assert!(!rate.due(90.0, start + ASK_AGAIN / 2));
+        assert!(rate.due(120.0, start), "another value does not wait");
+        assert!(rate.due(90.0, start + ASK_AGAIN));
+        // Taken: asked no more, until the player picks another.
+        rate.answered(90.0, true, start);
+        assert!(!rate.due(90.0, start + ASK_AGAIN * 9));
+        assert!(rate.due(72.0, start));
+        // What a session starts with, the first or the one after a sleep.
+        assert!(Asked::default().due(90.0, start));
+    }
 
     #[test]
     fn the_nearest_offered_rate_wins_and_ties_go_low() {

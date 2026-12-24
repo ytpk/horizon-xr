@@ -134,10 +134,10 @@ struct Session {
     last_time: Option<xr::Time>,
     /// The refresh rate and performance levels were asked for (once running:
     /// asked before, Quest keeps the system's 120 Hz), and the rate and the
-    /// CPU and GPU level asked (`None` without XR_EXT_performance_settings).
+    /// CPU and GPU level the runtime took (none without XR_EXT_performance_settings).
     tuned: bool,
-    rate: Option<f32>,
-    perf: Option<xr::sys::PerfSettingsLevelEXT>,
+    rate: platform::Asked<f32>,
+    perf: platform::Asked<xr::sys::PerfSettingsLevelEXT>,
     spacewarp: spacewarp::SpaceWarp,
     /// Snap and smooth turning, after `MCVR.processBindings`.
     turning: Turning,
@@ -544,8 +544,8 @@ impl Quest {
             hud_at: None,
             last_time: None,
             tuned: false,
-            rate: None,
-            perf: None,
+            rate: Default::default(),
+            perf: Default::default(),
             spacewarp: spacewarp::SpaceWarp::new(&self.instance, self.system, &formats),
             turning: Turning::default(),
             hidden: None,
@@ -633,10 +633,10 @@ impl Session {
                 .to_owned()
         });
         let level = platform::perf_level(Some(wanted.as_str()));
-        if self.perf == Some(level) {
+        let now = std::time::Instant::now();
+        if !self.perf.due(level, now) {
             return;
         }
-        self.perf = Some(level);
         let session = &self.session;
         let mut failed = false;
         for domain in [
@@ -653,6 +653,7 @@ impl Session {
                 log::warn!("Horizon XR: performance level {level:?} for {domain:?}: {result}");
             }
         }
+        self.perf.answered(level, !failed, now);
         if !failed {
             log::info!("Horizon XR: CPU and GPU performance level {level:?} set");
         }
@@ -1045,7 +1046,14 @@ impl Session {
                     log::info!("Horizon XR: session {:?}", self.state);
                     match self.state {
                         xr::SessionState::READY => match self.session.begin(VIEW_TYPE) {
-                            Ok(_) => self.running = true,
+                            Ok(_) => {
+                                self.running = true;
+                                // Back from a sleep, the display and the clocks are at the
+                                // system's own again.
+                                self.tuned = false;
+                                self.rate = Default::default();
+                                self.perf = Default::default();
+                            }
                             Err(e) => log::error!("Horizon XR: beginning the session: {e}"),
                         },
                         xr::SessionState::STOPPING => {
