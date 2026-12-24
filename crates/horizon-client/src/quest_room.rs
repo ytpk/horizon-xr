@@ -1660,10 +1660,11 @@ mod tests {
     }
 
     #[test]
-    fn the_russian_pages_still_fit_where_the_english_ones_do() {
-        // Longer words must not push a button off the page: every button stays inside it.
-        for code in ["en_us", "ru_ru"] {
-            lang::scoped(Language::load(&[], code), || {
+    fn every_languages_pages_still_fit_where_the_english_ones_do() {
+        // Longer words must not push a button off the page, in any language the game ships: every
+        // button stays inside it.
+        for code in bundled_codes() {
+            lang::scoped(Language::load(&[], &code), || {
                 for (name, model) in pages() {
                     let mut batch = HudBatch::new([1280, 720], GUI);
                     let mut room = RoomUi::default();
@@ -1680,6 +1681,55 @@ mod tests {
                     }
                 }
             });
+        }
+    }
+
+    /// The language files the game ships (`assets/horizon/lang/<code>.json`).
+    fn bundled_codes() -> Vec<String> {
+        // This file builds in horizon-client-lib, whose manifest sits beside horizon-client's.
+        let dir = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../horizon-client/assets/horizon/lang"
+        );
+        let mut codes: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                name.strip_suffix(".json").map(str::to_owned)
+            })
+            .collect();
+        codes.sort();
+        assert!(codes.len() > 80, "found only {} languages", codes.len());
+        codes
+    }
+
+    #[test]
+    fn every_languages_room_text_is_drawn_with_the_bundled_fonts() {
+        // Nothing from Mojang exists yet when the room first shows, so a character Geist lacks
+        // would be its box: a language whose script Geist does not draw keeps the room's English.
+        let faces = [
+            horizon_theme::fonts::GEIST_REGULAR,
+            horizon_theme::fonts::GEIST_MEDIUM,
+            horizon_theme::fonts::GEIST_SEMIBOLD,
+        ]
+        .map(|bytes| ab_glyph::FontRef::try_from_slice(bytes).unwrap());
+        for code in bundled_codes() {
+            let (texts, _) = lang::scoped(Language::load(&[], &code), || {
+                KEYS.iter().map(|k| t(k)).collect::<Vec<_>>()
+            });
+            for (key, text) in KEYS.iter().zip(&texts) {
+                let lacking: String = crate::ui_theme::unformatted(text)
+                    .filter(|&c| {
+                        !c.is_whitespace()
+                            && faces.iter().any(|f| ab_glyph::Font::glyph_id(f, c).0 == 0)
+                    })
+                    .collect();
+                assert!(
+                    lacking.is_empty(),
+                    "{code}: horizon.quest.room.{key} has characters Geist lacks: {lacking:?}"
+                );
+            }
         }
     }
 
