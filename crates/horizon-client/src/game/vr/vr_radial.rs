@@ -101,7 +101,7 @@ pub(super) struct RadialState {
     grip_taken: [bool; 2],
     /// Each trigger as the pad holds it (`Edges::update`: pressed from the threshold, held down
     /// to a tenth under it), from the controller's own value.
-    pad_triggers: [bool; 2],
+    pub(super) pad_triggers: [bool; 2],
     /// `LAST_PRESS`: the GUI point of the last click, which a tap repeats.
     last_press: Option<[f32; 2]>,
     /// Smooth rotation left and right held by a button (`vrWorldRotationIncrement` 0).
@@ -178,6 +178,7 @@ impl Game<'_> {
         let triggers = hands.map(|b| b.trigger > 0.5);
         let grips = hands.map(|b| b.grip > 0.5);
         let (press_level, release_level) = self.vr_trigger_levels();
+        let let_go = self.vr_trigger_let_go();
         let state = &mut self.pad.headset.radial;
         let pressed = key && !state.key_down;
         state.key_down = key;
@@ -194,7 +195,7 @@ impl Game<'_> {
             // A taken trigger stays the menu's until neither the pad nor the readers of a half
             // pull (a screen's pointer, the active hand) would see it, so neither the rest of its
             // press nor a slow release reaches the game.
-            state.trigger_taken[h] &= level >= release_level.min(0.5);
+            state.trigger_taken[h] &= level >= let_go;
             state.grip_taken[h] &= grips[h];
         }
         // A screen lets go of what the buttons hold (`KeyMapping.releaseAll`).
@@ -321,6 +322,11 @@ impl Game<'_> {
         (press, (press - 0.1).max(0.05))
     }
 
+    /// The level under which neither the pad nor a reader of a half pull sees a trigger down.
+    pub(super) fn vr_trigger_let_go(&self) -> f32 {
+        self.vr_trigger_levels().1.min(0.5)
+    }
+
     /// Whether the radial key is a trigger or grip of a hand that pointed at the menu last frame.
     fn vr_radial_key_on_menu(&self, settings: &VrSettings) -> bool {
         let source = settings.enum_name("questBindRadial");
@@ -360,8 +366,7 @@ impl Game<'_> {
     /// on it stays the menu's until it is let go.
     pub(super) fn vr_radial_close(&mut self) {
         let hands = headset::hand_buttons();
-        let (_, release_level) = self.vr_trigger_levels();
-        let release_level = release_level.min(0.5);
+        let let_go = self.vr_trigger_let_go();
         let state = &mut self.pad.headset.radial;
         state.shown = false;
         state.shift = false;
@@ -369,7 +374,7 @@ impl Game<'_> {
         state.pointer = [None; 2];
         state.hover = [None; 2];
         for h in 0..2 {
-            state.trigger_taken[h] &= hands[h].trigger >= release_level;
+            state.trigger_taken[h] &= hands[h].trigger >= let_go;
         }
         headset::set_overlay_at(headset::OVERLAY_RADIAL, None);
     }
