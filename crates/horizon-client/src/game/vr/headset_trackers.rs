@@ -122,7 +122,10 @@ impl Game<'_> {
         let playing = !settings.seated()
             && self.player.is_some()
             && !self.spectator()
-            && self.screen == super::Screen::Playing;
+            && self.screen == super::Screen::Playing
+            // A screen closed by this frame's click: its trigger is still down, and is not play's
+            // before the headset's next frame (`screen_buttons::PlayButtons`).
+            && !headset::menu();
         // The bow takes the main trigger while an arrow is at its string.
         let bow = self.headset_bow(event_loop, id, playing);
         if !playing {

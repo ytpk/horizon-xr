@@ -173,6 +173,8 @@ struct Session {
     cursor_triggers: [bool; 2],
     /// The clicks that are a screen's own, not the press that opened it.
     screen_buttons: screen_buttons::ScreenButtons,
+    /// The presses play takes, not the one that closed the screen.
+    play_buttons: screen_buttons::PlayButtons,
     /// Y (or Menu) was down last frame: it opens Visor's game menu once per press.
     menu_button: bool,
     keyboard_button: bool,
@@ -579,6 +581,7 @@ impl Quest {
             handles_at: None,
             cursor_triggers: [false; 2],
             screen_buttons: Default::default(),
+            play_buttons: Default::default(),
             menu_button: false,
             keyboard_button: false,
             pending: None,
@@ -1375,8 +1378,9 @@ impl Session {
             input::set_pointer(None);
             input::set_pointer_distance(None);
             input::set_pointer_buttons([false; 2]);
-            // What is down when the input comes back was not pressed on the screen either.
+            // What is down when the input comes back was not pressed on the screen, nor in play.
             self.screen_buttons = Default::default();
+            self.play_buttons = Default::default();
             input::set_hands([None; 2]);
             input::set_room(None);
             input::set_buttons(Default::default());
@@ -1485,6 +1489,7 @@ impl Session {
             secondary: faces[i].1,
             stick_click: controls.stick_clicks[i],
         });
+        let buttons = self.play_buttons.update(menu, buttons);
         input::set_buttons(buttons);
         let logical = [buttons[main], buttons[off]];
         let value =
