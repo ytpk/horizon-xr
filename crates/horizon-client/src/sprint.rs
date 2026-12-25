@@ -17,13 +17,31 @@ pub struct Keys {
     /// A controller stick's move vector (`[left, forward]`, Horizon's own),
     /// used instead of the keys' direction while it is pushed.
     pub analog: Option<[f32; 2]>,
+    /// Where a push along [`Self::direction`] goes instead, from the player's own yaw
+    /// (`[left, forward]`): in a headset the player walks where the head or the off hand points,
+    /// while that yaw follows the main hand. The sprint and the speed go by what is pushed.
+    pub turned: Option<[f32; 2]>,
 }
 impl Keys {
+    /// What is pushed, `[left, forward]`.
     pub fn direction(self) -> [f32; 2] {
         match self.analog {
             Some(v) => v,
             None => input::keyboard_direction(self.forward, self.backward, self.left, self.right),
         }
+    }
+    /// `along`, some length of [`Self::direction`], turned to where the push goes.
+    pub fn turn(self, along: [f32; 2]) -> [f32; 2] {
+        let Some(to) = self.turned else {
+            return along;
+        };
+        let [left, forward] = self.direction();
+        let pushed = left.hypot(forward);
+        if pushed == 0.0 {
+            return along;
+        }
+        let scale = along[0].hypot(along[1]) / pushed;
+        to.map(|axis| axis * scale)
     }
     /// Add a stick's move vector: the direction flags code reading keys
     /// (sprint, vehicles, the server's input packet) see are set past a
@@ -214,6 +232,42 @@ mod tests {
             },
             &mut sprinting,
         );
+        assert!(!sprinting);
+    }
+
+    /// In a headset the walk is turned from the main hand to the head: pushing forward sprints,
+    /// and is as fast, wherever that hand points, behind the player too.
+    #[test]
+    fn a_turned_walk_sprints_and_is_as_fast_as_what_is_pushed() {
+        for degrees in (0..360).step_by(15) {
+            let (sin, cos) = (degrees as f32).to_radians().sin_cos();
+            for tilt in [1.0_f32, 0.6] {
+                let keys = Keys {
+                    sprint: true,
+                    turned: Some([sin * tilt, cos * tilt]),
+                    ..Keys::default()
+                }
+                .with_stick(Some([0.0, tilt]));
+                let mut sprinting = false;
+                step(&mut SprintState::default(), keys, &mut sprinting);
+                assert!(sprinting, "{degrees} degrees");
+                let straight = input::modify_input([0.0, tilt], None, None);
+                let [left, forward] = keys.turn(straight);
+                let speed = left.hypot(forward);
+                assert!((speed - straight[1]).abs() < 1e-5, "{degrees}: {speed}");
+                let (l, f) = (left / speed, forward / speed);
+                assert!((l - sin).abs() < 1e-5 && (f - cos).abs() < 1e-5);
+            }
+        }
+        // Pulled back, there is no sprint, wherever the walk goes.
+        let back = Keys {
+            sprint: true,
+            turned: Some([0.0, 1.0]),
+            ..Keys::default()
+        }
+        .with_stick(Some([0.0, -1.0]));
+        let mut sprinting = false;
+        step(&mut SprintState::default(), back, &mut sprinting);
         assert!(!sprinting);
     }
 }

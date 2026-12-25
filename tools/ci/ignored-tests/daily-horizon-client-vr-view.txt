@@ -1,2 +1,3 @@
 horizon-client game::headset::tests::the_sunset_follows_the_camera_and_not_the_aim_hand lib daily resources
 horizon-client game::remote::interaction_event_tests::mapping_press_tests::cancelling_a_drawn_bow_never_lets_the_arrow_go lib daily resources
+horizon-client game::remote::movement_input_tests::controller_stick_tests::a_headset_walk_covers_the_same_ground_wherever_the_main_hand_points lib daily resources

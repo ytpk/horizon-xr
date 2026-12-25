@@ -1675,7 +1675,7 @@ impl MotionWorld<'_, '_, '_> {
         sprint(self, keys, in_water)?;
         self.player.shift_key_down = keys.shift;
         let direction = keys.direction();
-        self.player.move_vector = direction;
+        self.player.move_vector = keys.turn(direction);
         let sneak = if direction[0] * direction[0] + direction[1] * direction[1] != 0.0
             && self.player.moving_slowly_in(in_water)
         {
@@ -1688,6 +1688,7 @@ impl MotionWorld<'_, '_, '_> {
         } else {
             crate::input::modify_input(direction, self.player.item_use_speed, sneak)
         };
+        let modified = keys.turn(modified);
         self.player.applied_input = modified;
         self.simulation_tick_with_fluids(modified, keys.jump)
     }

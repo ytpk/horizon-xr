@@ -375,3 +375,80 @@ fn native_controller_sticks_shape_real_movement_and_camera() {
         },
     );
 }
+
+/// A headset's player who looks one way and pushes the stick forward goes that way, as far and at
+/// a sprint, whatever the main hand (the player's own yaw) points at.
+#[test]
+#[ignore = "daily"]
+fn a_headset_walk_covers_the_same_ground_wherever_the_main_hand_points() {
+    use glam::{Quat, Vec3 as Room};
+    use horizon_client::{motion::MotionWorld, sprint::Keys};
+    use horizon_vivecraft::player::{FreeMovePlayer, VrPlayer};
+    use horizon_vivecraft::vr_data::{RoomPose, RoomPoses};
+    with_client_game(|game| {
+        let _server = connect(game);
+        let mut settings = horizon_vivecraft::settings::VrSettings::default();
+        settings.set("vrFreeMoveMode", "HMD");
+        let pose = |yaw: f32| RoomPose {
+            pos: Room::Y * 1.6,
+            rot: Quat::from_rotation_y(-yaw.to_radians()),
+        };
+        // The room faces the world's yaw 0; the head looks along it, so the walk goes to +z.
+        let mut walk = |hand: f32, tilt: f32| {
+            let mut vr = VrPlayer::new(&settings);
+            vr.world_rotation = 180.0;
+            let room = RoomPoses {
+                hmd: pose(0.0),
+                eyes: [pose(0.0); 2],
+                aim: [pose(hand), pose(0.0)],
+                hand: [pose(hand), pose(0.0)],
+                tracking: [true; 2],
+            };
+            vr.poll(0, room, &settings);
+            vr.pre_tick(&settings, 1.0, false);
+            let state = FreeMovePlayer {
+                on_ground: true,
+                ..Default::default()
+            };
+            let pushed = [0.0, tilt];
+            let keys = Keys {
+                sprint: true,
+                turned: Some(vr.free_move_stick(&settings, pushed, state, hand)),
+                ..Keys::default()
+            }
+            .with_stick(Some(pushed));
+            reset_player(game, 20);
+            let player = game.player.as_mut().unwrap();
+            player.yaw = hand;
+            let from = player.position;
+            for _ in 0..15 {
+                MotionWorld {
+                    entities: &[],
+                    player,
+                    scene: &mut game.world,
+                    assets: &game.pack.assets,
+                    collision_binding: game.collision,
+                    resources: game.motion,
+                    health: &game.health_resources,
+                    loop_context: &game.loop_context,
+                    damage_hooks: &game.damage_hooks,
+                    tag_items: None,
+                    block_registries: None,
+                }
+                .controlled_simulation_tick(keys)
+                .unwrap();
+            }
+            assert!(player.sprinting, "hand at {hand}, stick at {tilt}");
+            [player.position.x - from.x, player.position.z - from.z]
+        };
+        for tilt in [1.0, 0.6] {
+            let ahead = walk(0.0, tilt);
+            assert!(ahead[1] > 0.5, "{ahead:?}");
+            for hand in [45.0, 90.0, 135.0, 180.0, -100.0] {
+                let gone = walk(hand, tilt);
+                let off = (gone[0] - ahead[0]).hypot(gone[1] - ahead[1]);
+                assert!(off < 1e-3, "hand at {hand}: {gone:?}, not {ahead:?}");
+            }
+        }
+    });
+}

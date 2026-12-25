@@ -224,8 +224,7 @@ impl Game<'_> {
         let playing = self.screen == Screen::Playing && !loading && !self.dialog_open();
         let external_server = self.input_is_external_multiplayer();
         let (stick, bypass_square_movement) = if playing {
-            let (stick, bypass) = self.input_move_for_tick(external_server);
-            (self.vr_free_move_stick(stick), bypass)
+            self.input_move_for_tick(external_server)
         } else {
             (None, false)
         };
@@ -240,6 +239,7 @@ impl Game<'_> {
             sprint: held(Action::Sprint),
             sprint_suppressed: false,
             analog: None,
+            turned: None,
         }
         .with_stick(stick);
         // On a server (not this game's own server thread), the stick moves as the keys it sets do
@@ -282,6 +282,14 @@ impl Game<'_> {
         let was_flying = self.player.as_ref().is_some_and(|p| p.flying);
         // A passenger moves with its vehicle (Entity.rideTick), not by itself.
         let riding = self.screen != Screen::Dead && self.remote_ride(keys, sprint_window)?;
+        // Only the walk itself turns to the head or the off hand: the sprint, the server and mods
+        // take the stick as it is pushed, and a mount is steered on its own (`vr_mount_look`).
+        let keys = Keys {
+            turned: playing
+                .then(|| self.vr_free_move_stick(keys.direction()))
+                .flatten(),
+            ..keys
+        };
         // The server sends no passenger's position: they sit where their
         // vehicles are now.
         self.position_riders();
