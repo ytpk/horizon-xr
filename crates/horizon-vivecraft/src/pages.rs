@@ -235,6 +235,8 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
         PageId::VBody => vec![
             Entry::Page(PageId::BodySelect),
             Entry::Page(PageId::Height),
+            Opt("seated"),
+            Opt("worldScale"),
             Opt("visorBodyTracking"),
             Opt("visorHandTracking"),
         ],
@@ -792,6 +794,14 @@ mod tests {
         // None of Vivecraft's pages is reachable from it.
         for page in &pages {
             assert!(!page.title().starts_with("vivecraft."), "{page:?}");
+        }
+    }
+
+    #[test]
+    fn the_seated_mode_and_the_world_scale_can_be_reached() {
+        let keys = offered();
+        for key in ["seated", "worldScale"] {
+            assert!(keys.contains(&key), "{key}");
         }
     }
 

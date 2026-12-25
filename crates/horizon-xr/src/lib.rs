@@ -133,6 +133,8 @@ struct Session {
     running: bool,
     /// The head's rest position in the play space: the game's camera.
     rest: Option<Vec3>,
+    /// The rest position is a seated player's (`rest_height`).
+    seated: bool,
     pose_epoch: u64,
     recenter_at: Option<xr::Time>,
     panel: Option<Panel>,
@@ -555,6 +557,7 @@ impl Quest {
             state: xr::SessionState::UNKNOWN,
             running: false,
             rest: None,
+            seated: false,
             pose_epoch: 0,
             recenter_at: None,
             panel: None,
@@ -1045,6 +1048,13 @@ fn neutral_rest_height(
     }
 }
 
+/// The rest position's height this frame. Standing, it is the player's standing height, whatever
+/// the head does. Seated (`resetPosition`), it stays where the head was when the player sat down
+/// to play or was recentred, so that leaning up and down shows.
+fn rest_height(settings: &horizon_vivecraft::settings::VrSettings, kept: f32, neutral: f32) -> f32 {
+    if settings.seated() { kept } else { neutral }
+}
+
 pub(crate) fn quat(q: xr::Quaternionf) -> Quat {
     let q = Quat::from_xyzw(q.x, q.y, q.z, q.w);
     if q.length_squared() > 0.0 {
@@ -1275,8 +1285,10 @@ impl Session {
             // rest position follows, and the eyes stay where the head is.
             // The VR options' Reset Origin (`MCVR.resetPosition`): the room is centred on the head.
             // A recenter moves the horizontal origin, never teaches standing height from a crouch.
-            let reset = input::take_reset_origin();
-            if reset {
+            // So does sitting down to play or standing up again (`seated`).
+            let seated = settings.seated();
+            let moved = std::mem::replace(&mut self.seated, seated) != seated;
+            if input::take_reset_origin() || moved {
                 self.rest = None;
                 self.panel = None;
                 self.grab.clear();
@@ -1288,7 +1300,7 @@ impl Session {
                 .rest
                 .get_or_insert(Vec3::new(position.x, neutral_y, position.z));
             // Auto/manual calibration may change after a seated launch. Keep the camera anchor in sync.
-            rest.y = neutral_y;
+            rest.y = rest_height(&settings, rest.y, neutral_y);
             // The game walked in world metres: a room metre is `world_scale` of them.
             *rest += input::take_walked() / input::world_scale();
             // It follows the head once it wanders past leaning in any case.
@@ -2963,7 +2975,12 @@ fn hud_placement(
     let input = HudInput {
         hmd,
         arm_aim: pose(arm_aim, Vec3::new(0.25 * arm_side, -0.5, -0.3)),
-        main_aim: pose(main_aim, Vec3::new(0.25 * main_side, -0.5, -0.3)),
+        // Seated, the head aims (`updateAim`), and the HUD hangs where it does.
+        main_aim: if settings.seated() {
+            hmd
+        } else {
+            pose(main_aim, Vec3::new(0.25 * main_side, -0.5, -0.3))
+        },
         slim: false,
         world_scale: 1.0,
     };
@@ -3091,6 +3108,30 @@ mod tests {
         // Safety: as above.
         let loss = unsafe { xr::InstanceLossPending::new(&raw) };
         assert!(closes_the_app(&xr::Event::InstanceLossPending(loss)));
+    }
+
+    #[test]
+    fn a_seated_players_eyes_follow_the_head_up_and_down_and_the_hud_follows_the_head() {
+        let mut settings = horizon_vivecraft::settings::VrSettings::horizon();
+        settings.set_bool("seated", true);
+        // The rest position is taken with the head at 1.2 m; the head then leans.
+        let mut rest = neutral_rest_height(&settings, 1.2);
+        for head in [1.2_f32, 1.05, 1.3] {
+            rest = rest_height(&settings, rest, neutral_rest_height(&settings, head));
+            assert!((head - rest - (head - 1.2)).abs() < 1e-5, "{head}: {rest}");
+        }
+        // Standing, it is the player's height, wherever the head is.
+        settings.set_bool("seated", false);
+        let neutral = neutral_rest_height(&settings, 1.2);
+        assert_eq!(rest_height(&settings, 1.2, neutral), neutral);
+        // Seated, the HUD hangs ahead of the head and not where the right hand points.
+        settings.set_bool("seated", true);
+        let head = (Quat::from_rotation_y(0.4), Vec3::new(0.1, 1.2, 0.0));
+        let hand = (Vec3::new(0.3, 0.8, -0.2), Quat::from_rotation_y(-1.2));
+        let (hud, touched) = hud_placement(&settings, Some(head), None, Some(hand));
+        let to = (hud.expect("the head is tracked").pos - head.1).normalize();
+        assert!(to.dot(head.0 * Vec3::NEG_Z) > 0.999, "{to}");
+        assert!(!touched);
     }
 
     #[test]
