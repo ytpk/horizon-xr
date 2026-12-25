@@ -154,6 +154,8 @@ struct State {
     pointer_buttons: [bool; 2],
     /// A screen or the title is open: the headset shows the menu panel.
     menu: bool,
+    /// The player is in a world, whatever hides it.
+    in_world: bool,
     /// The game's yaw minus the head's: where the play space faces in the world.
     body_yaw: f32,
     /// Snap turns asked for and not yet taken, in degrees (positive: right).
@@ -245,6 +247,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     pointer: None,
     pointer_buttons: [false; 2],
     menu: true,
+    in_world: false,
     body_yaw: 0.0,
     snap: 0.0,
     hands: [None; 2],
@@ -443,6 +446,15 @@ pub fn set_menu(open: bool) {
 }
 pub fn menu() -> bool {
     with(|s| s.menu)
+}
+
+/// The player is in a world, which a loading screen may hide: the world is lined up on the play
+/// space, so that must not turn.
+pub fn set_in_world(on: bool) {
+    with(|s| s.in_world = on);
+}
+pub fn in_world() -> bool {
+    with(|s| s.in_world)
 }
 
 /// The game's yaw minus the head's, in degrees.

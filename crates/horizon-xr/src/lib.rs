@@ -11,8 +11,8 @@
 //! instead. The controllers come in as a pad and a pointer
 //! (`horizon_client_input::headset`).
 //!
-//! The play space is the runtime's LOCAL space (recentred with the system's
-//! own gesture). The game's camera stands for the head's rest position: the
+//! The play space is the runtime's floor-level stage, turned on the title so that its screens open
+//! ahead of the player (`room_place.rs`). The game's camera stands for the head's rest position: the
 //! eyes draw from their offsets to it, so leaning and the eyes' separation
 //! show while walking in the room moves the rest position along.
 use ash::vk::{self, Handle};
@@ -37,6 +37,7 @@ mod layer_filter;
 mod panel;
 mod permission;
 mod platform;
+mod room_place;
 mod screen_buttons;
 mod screen_grab;
 mod spacewarp;
@@ -44,6 +45,7 @@ mod tracking;
 
 use actions::Controls;
 use panel::Panel;
+use room_place::RoomPlace;
 
 const VIEW_TYPE: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STEREO;
 /// The menu panel's image: 16:9 at about the headset's sharpness 1.6 m away.
@@ -97,7 +99,10 @@ struct Session {
     session: xr::Session<xr::Vulkan>,
     waiter: xr::FrameWaiter,
     stream: xr::FrameStream<xr::Vulkan>,
+    /// The play space, and where it stands in the runtime's own (`space_type`).
     space: xr::Space,
+    space_type: xr::ReferenceSpaceType,
+    place: RoomPlace,
     head_space: xr::Space,
     eyes: [Chain; 2],
     retired_eyes: Vec<[Chain; 2]>,
@@ -446,11 +451,12 @@ impl Quest {
         .map_err(xr_error("creating the OpenXR session"))?;
         // Vivecraft's trackers measure heights from the floor: the floor-level stage space, or
         // the local one (eye level at the last recentre) when the runtime has no stage.
-        let space = session
-            .create_reference_space(xr::ReferenceSpaceType::STAGE, xr::Posef::IDENTITY)
-            .or_else(|e| {
+        let place = RoomPlace::default();
+        let make = |ty| Ok((session.create_reference_space(ty, place.pose())?, ty));
+        let (space, space_type) = make(xr::ReferenceSpaceType::STAGE)
+            .or_else(|e: xr::sys::Result| {
                 log::warn!("Horizon XR: no stage space ({e}); the local space instead");
-                session.create_reference_space(xr::ReferenceSpaceType::LOCAL, xr::Posef::IDENTITY)
+                make(xr::ReferenceSpaceType::LOCAL)
             })
             .map_err(xr_error("the play space"))?;
         let head_space = session
@@ -525,6 +531,8 @@ impl Quest {
             waiter,
             stream,
             space,
+            space_type,
+            place,
             head_space,
             eyes,
             menu,
@@ -1066,6 +1074,8 @@ impl Session {
                         xr::SessionState::READY => match self.session.begin(VIEW_TYPE) {
                             Ok(_) => {
                                 self.running = true;
+                                // The headset is put on: maybe facing another way.
+                                self.place.stale();
                                 // Back from a sleep, the display and the clocks are at the
                                 // system's own again.
                                 self.tuned = false;
@@ -1137,6 +1147,35 @@ impl Session {
         });
     }
 
+    /// The head in the play space at `time`, when the runtime knows it.
+    fn locate_head(&self, time: xr::Time) -> Option<xr::SpaceLocation> {
+        self.head_space.locate(&self.space, time).ok().filter(|l| {
+            l.location_flags.contains(
+                xr::SpaceLocationFlags::ORIENTATION_VALID | xr::SpaceLocationFlags::POSITION_VALID,
+            ) && vec3(l.pose.position).is_finite()
+        })
+    }
+
+    /// Moves the play space so that its middle is under the head and its ahead (the launcher's
+    /// TV, the title's panel) the way the head looks.
+    fn put_room_ahead(&mut self, orientation: Quat, position: Vec3) {
+        let place = self.place.facing((orientation, position));
+        match self
+            .session
+            .create_reference_space(self.space_type, place.pose())
+        {
+            Ok(space) => {
+                log::info!("Horizon XR: the title's room is put ahead of the head: {place:?}");
+                self.space = space;
+                self.place = place;
+                self.rest = None;
+                self.panel = None;
+                self.grab.clear();
+            }
+            Err(e) => log::warn!("Horizon XR: turning the room to the head: {e}"),
+        }
+    }
+
     /// The head, the controllers and the pointer at `time`, for the game.
     fn sync_input(&mut self, time: xr::Time, menu: bool, title: bool) {
         let focused = self.state == xr::SessionState::FOCUSED;
@@ -1145,6 +1184,7 @@ impl Session {
             .is_some_and(|at| time.as_nanos() >= at.as_nanos())
         {
             self.recenter_at = None;
+            self.place.stale();
             self.rest = None;
             self.panel = None;
             self.grab.clear();
@@ -1152,11 +1192,23 @@ impl Session {
         }
         let settings = input::settings();
         input::set_active(self.running);
-        let head = self.head_space.locate(&self.space, time).ok().filter(|l| {
-            l.location_flags.contains(
-                xr::SpaceLocationFlags::ORIENTATION_VALID | xr::SpaceLocationFlags::POSITION_VALID,
-            ) && vec3(l.pose.position).is_finite()
+        let mut head = self.locate_head(time);
+        let shown = matches!(
+            self.state,
+            xr::SessionState::VISIBLE | xr::SessionState::FOCUSED
+        );
+        let tracked = head.is_some_and(|l| {
+            l.location_flags
+                .contains(xr::SpaceLocationFlags::ORIENTATION_TRACKED)
         });
+        if self
+            .place
+            .take_due(title && !input::in_world(), shown && tracked)
+            && let Some(l) = head
+        {
+            self.put_room_ahead(quat(l.pose.orientation), vec3(l.pose.position));
+            head = self.locate_head(time);
+        }
         diag::head(head.is_some());
         // Visor's hand joints and body trackers, while the game wants them.
         if focused {
@@ -1233,7 +1285,8 @@ impl Session {
                 rot: orientation,
             };
             // The title stands in its room (Visor's main menu): 2 m wide, 1.3 m up, 1.5 m ahead
-            // of the middle of the play area, whichever way the head faces.
+            // of the room's middle (where the head was, `put_room_ahead`), whichever way the head
+            // has turned since.
             let placed = if title {
                 static_screen(None)
             } else {

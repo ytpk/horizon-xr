@@ -438,6 +438,7 @@ impl Game<'_> {
     /// frame to frame; only on the first frame in a world is it lined up, on the
     /// head (see [`followed_yaw`]).
     pub(super) fn head_look(&mut self) {
+        headset::set_in_world(self.player.is_some());
         let acting = if self.headset_off_acts() {
             headset::off_hand().map(|h| headset::angles(h.aim.1))
         } else {
