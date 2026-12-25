@@ -2099,6 +2099,7 @@
   "horizon.vr.server_analog_move.tooltip": "Sur le serveur de quelqu'un d'autre, le stick vous déplace selon son angle et sa vitesse exacts, comme dans vos propres mondes et comme Vivecraft. Désactivé, il vous déplace comme les touches de déplacement qu'il presse (8 directions, pleine vitesse), seules informations que reçoit le serveur : un serveur dont l'anti-triche prédit le déplacement à partir d'elles ramène en arrière un déplacement analogique.",
   "horizon.vr.two_handed_play": "Jeu à deux mains",
   "horizon.vr.two_handed_play.tooltip": "Dans vos propres mondes (solo, ou monde en LAN que vous hébergez), le jeu à deux mains de Visor : la main secondaire tient un emplacement de la barre qu'elle choisit avec sa propre roue. Désactivé, la main secondaire tient l'emplacement de main secondaire de l'inventaire, comme dans Minecraft et Vivecraft. S'applique au prochain lancement du jeu ; un serveur décide pour ses propres joueurs.",
+  "horizon.vr.comfort": "Confort",
   "horizon.vr.hud_arm": "Bras de l'ATH",
   "horizon.vr.hud_arm.tooltip": "Avec l'ATH au poignet ou sur la main : le bras qui le porte, avec sa barre d'action (celui de Vivecraft est toujours la main secondaire). Touchez un emplacement avec l'autre main et appuyez sur la gâchette de cette main pour le choisir. Pour l'ATH de Visor devant les yeux et la roue du grip à la place, réglez le verrouillage de l'orientation de l'ATH sur Tête.",
   "horizon.vr.arm_hud_content": "Contenu de l'ATH au bras",

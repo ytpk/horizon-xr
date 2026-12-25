@@ -1794,6 +1794,7 @@
   "horizon.vr.server_analog_move.tooltip": "Auf fremden Servern bewegst du dich genau im Winkel und Tempo des Sticks, wie in deinen eigenen Welten und wie bei Vivecraft. Ist dies aus, bewegt dich der Stick wie die Bewegungstasten, die er drückt (8 Richtungen, volle Geschwindigkeit), denn nur diese bekommt ein Server mit: Ein Server, dessen Anti-Cheat die Bewegung aus ihnen vorhersagt, zieht dich bei einer analogen Bewegung zurück.",
   "horizon.vr.two_handed_play": "Beidhändiges Spielen",
   "horizon.vr.two_handed_play.tooltip": "In deinen eigenen Welten (Einzelspieler oder eine LAN-Welt, die du hostest) das beidhändige Spielen von Visor: Die Zweithand hält einen Platz der Schnellzugriffsleiste, den sie mit ihrem eigenen Rad wählt. Ist dies aus, hält die Zweithand den Zweithand-Platz des Inventars, wie in Vanilla und Vivecraft. Wirkt beim nächsten Spielstart; ein Server entscheidet für seine eigenen Spieler.",
+  "horizon.vr.comfort": "Komfort",
   "horizon.vr.hud_arm": "HUD-Arm",
   "horizon.vr.hud_arm.tooltip": "Mit dem HUD am Handgelenk oder an der Hand: der Arm, an dem es sitzt, samt seiner Schnellzugriffsleiste (bei Vivecraft immer die Zweithand). Berühre einen Platz mit der anderen Hand und drücke den Trigger dieser Hand, um ihn zu wählen. Wenn du stattdessen das HUD von Visor vor den Augen und das Rad der Grifftaste willst, stelle „HUD Position“ auf „Kopf“.",
   "horizon.vr.arm_hud_content": "Inhalt des Arm-HUDs",

@@ -1012,6 +1012,21 @@ fn walk_stick(stick: [f32; 2], menu: bool, teleports: bool) -> [f32; 2] {
     if teleports && !menu { [0.0; 2] } else { stick }
 }
 
+/// How far the comfort vignette closes in (`fovReduction`; 0 open, 1 whole) while the stick
+/// walks the player (`walk`, after `walk_stick`: aiming a teleport moves nothing, and Vivecraft
+/// narrows the view in free move alone) or the view turns (`turning`, 0..1).
+fn comfort_vignette(
+    settings: &horizon_vivecraft::settings::VrSettings,
+    walk: [f32; 2],
+    turning: f32,
+) -> f32 {
+    if !settings.bool("fovReduction") {
+        return 0.0;
+    }
+    let walking = ((walk[0].hypot(walk[1]) - 0.15) / 0.85).clamp(0.0, 1.0);
+    (1.0 - settings.float("fovReductionMin")).clamp(0.0, 1.0) * walking.max(turning)
+}
+
 fn neutral_rest_height(
     settings: &horizon_vivecraft::settings::VrSettings,
     tracked_eye: f32,
@@ -1546,24 +1561,17 @@ impl Session {
                 self.turn_flash = 0.25;
             }
         }
-        // The vignette closes in while the sticks move or turn the view.
         let turning = if menu || increment != 0.0 {
             0.0
         } else {
             x.abs()
         };
         self.turn_flash = (self.turn_flash - dt).max(0.0);
-        let moving = if menu {
-            0.0
-        } else {
-            let tilt = (move_stick[0].powi(2) + move_stick[1].powi(2)).sqrt();
-            ((tilt - 0.15) / 0.85).clamp(0.0, 1.0)
-        };
-        let wanted = f32::from(u8::from(settings.bool("fovReduction")))
-            * (1.0 - settings.float("fovReductionMin")).clamp(0.0, 1.0)
-            * moving
-                .max(turning)
-                .max(if self.turn_flash > 0.0 { 1.0 } else { 0.0 });
+        let wanted = comfort_vignette(
+            &settings,
+            if menu { [0.0; 2] } else { pad.left },
+            if self.turn_flash > 0.0 { 1.0 } else { turning },
+        );
         // Visor's in-block vignette: the view darkens as the eyes near a solid block.
         let wanted = if settings.bool("visorInBlockVignette") {
             wanted.max(input::in_block())
@@ -2999,6 +3007,28 @@ mod tests {
         // Teleporting, the stick aims the arc; a menu keeps it for scrolling.
         assert_eq!(walk_stick([0.0, 1.0], false, true), [0.0; 2]);
         assert_eq!(walk_stick([0.0, 1.0], true, true), [0.0, 1.0]);
+    }
+
+    #[test]
+    fn the_comfort_vignette_closes_in_on_a_walk_or_a_turn_and_not_on_an_aimed_teleport() {
+        let mut settings = horizon_vivecraft::settings::VrSettings::horizon();
+        let vignette = |settings: &_, stick, teleports, turning| {
+            comfort_vignette(settings, walk_stick(stick, false, teleports), turning)
+        };
+        assert_eq!(vignette(&settings, [0.0, 1.0], false, 1.0), 0.0, "off");
+        settings.set_bool("fovReduction", true);
+        // The smaller the view the player asked for, the further it closes in.
+        for (size, whole) in [(0.1, 0.9), (0.25, 0.75), (0.7, 0.3)] {
+            settings.set_float("fovReductionMin", size);
+            for (stick, turning) in [([0.0, 1.0], 0.0), ([-1.0, 0.0], 0.0), ([0.0; 2], 1.0)] {
+                let level = vignette(&settings, stick, false, turning);
+                assert!((level - whole).abs() < 1e-5, "{size} {stick:?}: {level}");
+            }
+            let half = vignette(&settings, [0.0, 0.5], false, 0.0);
+            assert!(half > 0.0 && half < whole, "{size}: {half}");
+        }
+        assert_eq!(vignette(&settings, [0.1, 0.0], false, 0.0), 0.0, "at rest");
+        assert_eq!(vignette(&settings, [0.0, 1.0], true, 0.0), 0.0, "aiming");
     }
 
     #[test]

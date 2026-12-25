@@ -69,6 +69,8 @@ pub enum PageId {
     KeyboardLayouts,
     Overlays,
     World,
+    /// Horizon only, after Visor's categories: what keeps the player at ease in the headset.
+    Comfort,
 }
 
 impl PageId {
@@ -111,6 +113,7 @@ impl PageId {
             PageId::KeyboardLayouts => "horizon.visor.keyboard.layouts",
             PageId::Overlays => "horizon.visor.overlays",
             PageId::World => "visor.options.world.button",
+            PageId::Comfort => "horizon.vr.comfort",
         }
     }
     /// The label of the button that opens the page.
@@ -152,6 +155,7 @@ impl PageId {
             PageId::KeyboardLayouts => "horizon.visor.keyboard.layouts",
             PageId::Overlays => "horizon.visor.overlays",
             PageId::World => "visor.options.world.button",
+            PageId::Comfort => "horizon.vr.comfort",
         }
     }
 }
@@ -189,7 +193,7 @@ use Entry::{Blank, Opt};
 pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> Vec<Entry> {
     let seated = s.bool("seated");
     match page {
-        // Visor's settings screen: the categories in the order of its tab list.
+        // Visor's settings screen: the categories in the order of its tab list, then Horizon's.
         PageId::Main => vec![
             Entry::Page(PageId::Presets),
             Entry::Page(PageId::VRendering),
@@ -199,6 +203,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Entry::Page(PageId::Immersion),
             Entry::Page(PageId::Gui),
             Entry::Page(PageId::World),
+            Entry::Page(PageId::Comfort),
         ],
         PageId::Presets => vec![
             Entry::GraphicsPreset,
@@ -346,6 +351,18 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
         ],
         // The server rules of a world (`VRServerSettings`) have no page; a note says where they live.
         PageId::World => Vec::new(),
+        PageId::Comfort => {
+            let mut v = vec![
+                Opt("visorInBlockVignette"),
+                Opt("vrWorldRotationIncrement"),
+                Opt("worldRotationXSensitivity"),
+                Opt("fovReduction"),
+            ];
+            if s.bool("fovReduction") {
+                v.push(Opt("fovReductionMin"));
+            }
+            v
+        }
         PageId::Visor => vec![
             Opt("horizonVrProtocol"),
             Opt("visorKeyboard"),
@@ -646,6 +663,7 @@ mod tests {
                 PageId::Gui,
                 PageId::Hotbar,
                 PageId::World,
+                PageId::Comfort,
             ] {
                 for e in entries(page, &s, true) {
                     if let Entry::Opt(k) = e {
@@ -659,7 +677,9 @@ mod tests {
     /// The options a headset's player can reach: the pages from Visor's main one on, and the
     /// radial menu's, which its editor opens.
     fn offered() -> Vec<&'static str> {
-        let s = VrSettings::horizon();
+        let mut s = VrSettings::horizon();
+        // Its size is offered with it.
+        s.set_bool("fovReduction", true);
         let mut pages = vec![PageId::Main, PageId::Radial];
         let mut keys = Vec::new();
         let mut next = 0;
@@ -744,7 +764,7 @@ mod tests {
     }
 
     #[test]
-    fn the_main_page_lists_visors_categories_in_its_order() {
+    fn the_main_page_lists_visors_categories_in_its_order_then_comfort() {
         let s = VrSettings::horizon();
         let pages: Vec<_> = entries(PageId::Main, &s, false)
             .into_iter()
@@ -765,11 +785,22 @@ mod tests {
                 PageId::Immersion,
                 PageId::Gui,
                 PageId::World,
+                PageId::Comfort,
             ]
         );
         // None of Vivecraft's pages is reachable from it.
         for page in &pages {
-            assert!(page.title().starts_with("visor."), "{page:?}");
+            assert!(!page.title().starts_with("vivecraft."), "{page:?}");
         }
+    }
+
+    #[test]
+    fn the_comfort_page_offers_the_vignette_with_its_size_once_it_is_on() {
+        let mut s = VrSettings::horizon();
+        let page = |s: &_| entries(PageId::Comfort, s, false);
+        assert!(page(&s).contains(&Opt("fovReduction")));
+        assert!(!page(&s).contains(&Opt("fovReductionMin")));
+        s.set_bool("fovReduction", true);
+        assert_eq!(page(&s).last(), Some(&Opt("fovReductionMin")));
     }
 }
