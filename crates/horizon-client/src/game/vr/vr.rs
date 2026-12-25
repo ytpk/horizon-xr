@@ -238,17 +238,15 @@ impl Game<'_> {
         }
     }
 
-    /// `VRPlayer.freemoveDirection`: the move stick's (left, forward) turned by the free-move
-    /// mode (the off controller by default, the head, the room, the waist) from the game's own
-    /// yaw to where the player is to go, so the stick moves the way Vivecraft's does.
-    pub(super) fn vr_free_move_stick(&self, stick: Option<[f32; 2]>) -> Option<[f32; 2]> {
-        let raw = stick?;
+    /// `VRPlayer.freemoveDirection`: `pushed` (left, forward) turned by the free-move mode (the
+    /// off controller by default, the head, the room, the waist) from the game's own yaw to where
+    /// the player is to go, so the stick moves the way Vivecraft's does. None where it goes by
+    /// the player's own yaw.
+    pub(super) fn vr_free_move_stick(&self, pushed: [f32; 2]) -> Option<[f32; 2]> {
         let settings = headset::settings();
-        let Some(player) = self.player.as_ref() else {
-            return stick;
-        };
+        let player = self.player.as_ref()?;
         if !headset::active() || settings.seated() || self.screen != super::Screen::Playing {
-            return stick;
+            return None;
         }
         let run = self.pad.headset.vr.run;
         let state = FreeMovePlayer {
@@ -259,7 +257,7 @@ impl Game<'_> {
             run_in_place: (run.yaw() as f32, run.speed()),
         };
         let vr = &self.pad.headset.vr.player;
-        Some(vr.free_move_stick(&settings, raw, state, self.yaw))
+        Some(vr.free_move_stick(&settings, pushed, state, self.yaw))
     }
 
     pub(super) fn vr_clear_room_tracking(&mut self, cut: TrackingBreak) {
