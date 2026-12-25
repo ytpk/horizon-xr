@@ -135,17 +135,6 @@ impl Game<'_> {
     pub(super) fn end_skybox(&self) -> bool {
         self.dimension_type().skybox == Skybox::End
     }
-    pub(super) fn forward(&self) -> [f64; 3] {
-        let (yaw, pitch) = (
-            f64::from(self.yaw).to_radians(),
-            f64::from(self.pitch).to_radians(),
-        );
-        [
-            -yaw.sin() * pitch.cos(),
-            -pitch.sin(),
-            yaw.cos() * pitch.cos(),
-        ]
-    }
     /// `Camera.getNearPlane` at the FOV option, as `getFluidInCamera` asks for it.
     pub(super) fn near_plane(&self) -> NearPlane {
         let [width, height] = self
@@ -164,15 +153,18 @@ impl Game<'_> {
         self.native_camera_submersion(camera, &mut fog_type);
         fog_type
     }
-    /// `FogRenderer.setupFog` for the frame's camera, and Horizon's Fog option.
+    /// `FogRenderer.setupFog` for the frame's camera, and Horizon's Fog option. The camera faces
+    /// `(yaw, pitch)`, which the sunrise and sunset colour the fog by (`Camera.forwardVector`):
+    /// in a headset that is the head's, not the player's own, which follow the aim hand.
     pub(super) fn frame_fog(
         &self,
         camera: glam::DVec3,
+        (yaw, pitch): (f32, f32),
         sky: &horizon_client::environment::Sky,
         biome: u16,
         water_fog_color: [f32; 3],
     ) -> FogData {
-        let forward = self.forward();
+        let forward = super::view_vector(yaw, pitch);
         let at = [camera.x, camera.y, camera.z];
         let fog_type = self.camera_submersion(at);
         let (rain, thunder) = self.view_weather(self.clock.fraction() as f32);
@@ -340,9 +332,10 @@ impl Game<'_> {
         let block_overlay = effects
             .block
             .and_then(|state| Self::block_particle_sprite(&self.pack, state));
+        let (yaw, pitch) = self.eyes_facing();
         let water = effects
             .water
-            .then(|| (self.eye_brightness(eye), self.yaw, self.pitch));
+            .then(|| (self.eye_brightness(eye), yaw, pitch));
         // Hud.extractCameraOverlays; the spyglass scope (and its easing) is
         // drawn on the HUD by draw_spyglass.
         let fx = &self.screen_fx;
@@ -459,12 +452,13 @@ impl Game<'_> {
         let mut custom = [None; 3];
         if !spectator {
             // Frustum.getNearPlaneBounds, moved to the eye.
+            let (yaw, pitch) = self.eyes_facing();
             let (near_min, near_max) = horizon_client::camera::near_plane_bounds(
                 self.fov_degrees(partial, eye),
                 size[0] as f32,
                 size[1] as f32,
-                self.yaw,
-                self.pitch,
+                yaw,
+                pitch,
                 horizon_client::camera::depth_far(
                     self.terrain_distance(),
                     self.settings.cloud_range,

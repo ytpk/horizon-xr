@@ -123,7 +123,7 @@ impl Game<'_> {
         let view = View {
             x: p.position.x,
             z: p.position.z,
-            yaw: self.yaw,
+            yaw: self.eyes_facing().0,
             rotate: m.rotate,
             blocks_per_pixel: m.blocks_per_pixel,
             round: m.round,

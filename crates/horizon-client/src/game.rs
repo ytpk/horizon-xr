@@ -9256,7 +9256,7 @@ impl Game<'_> {
         pr.lap("pr_shader_inputs");
         // Fog hooks may clear particles too. They must run before the final clear
         // boundary, not while constructing Frame after geometry has been extracted.
-        let fog = self.frame_fog(camera, &sky, biome, water_fog);
+        let fog = self.frame_fog(camera, (view_yaw, view_pitch), &sky, biome, water_fog);
         if !title {
             self.client_particle_geometry(camera, alpha, fov_degrees, &mut entities);
         }
