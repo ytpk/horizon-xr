@@ -2157,6 +2157,15 @@ pub const OPTS: &[OptInfo] = &[
         lang: "horizon.vr.server_analog_move",
     },
     OptInfo {
+        key: "horizonPauseUnworn",
+        name: "HORIZON_PAUSE_UNWORN",
+        decimals: 0,
+        on: "options.on",
+        off: "options.off",
+        class: "",
+        lang: "horizon.vr.pause_unworn",
+    },
+    OptInfo {
         key: "horizonTwoHandedPlay",
         name: "HORIZON_TWO_HANDED_PLAY",
         decimals: 0,

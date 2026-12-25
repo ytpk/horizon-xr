@@ -1788,6 +1788,8 @@
   "horizon.vr.two_handed_play": "Tweehandig spelen",
   "horizon.vr.two_handed_play.tooltip": "In je eigen werelden (alleen spelen, of een LAN-wereld die je host) het tweehandig spelen van Visor: de secundaire hand houdt een werkbalkvak vast dat hij met zijn eigen wiel kiest. Indien uitgeschakeld, houdt de secundaire hand het vak voor de secundaire hand in de inventaris vast, zoals in het originele spel en Vivecraft. Wordt van kracht wanneer het spel de volgende keer start; een server beslist voor zijn eigen spelers.",
   "horizon.vr.comfort": "Comfort",
+  "horizon.vr.pause_unworn": "Pauze bij afzetten",
+  "horizon.vr.pause_unworn.tooltip": "Het spel wacht zolang de headset niet op je hoofd zit of slaapt: het pauzemenu opent, of het scherm dat je open liet blijft staan. In je eigen werelden staat de tijd stil; op een server of in een wereld die je voor LAN hebt geopend loopt hij door.",
   "horizon.vr.hud_arm": "HUD-arm",
   "horizon.vr.hud_arm.tooltip": "Met de HUD op de pols of de hand: de arm waarop hij zit, met zijn werkbalk (bij Vivecraft altijd de secundaire hand). Raak een vak aan met de andere hand en haal de trigger van die hand over om het te kiezen. Stel HUD Oriëntatie Slot in op Hoofd als je in plaats daarvan de HUD van Visor vóór je ogen en het gripwiel wilt.",
   "horizon.vr.arm_hud_content": "Inhoud van arm-HUD",

@@ -1735,6 +1735,14 @@ pub const DEFS: &[Def] = &[
         default: "false",
         range: None,
     },
+    // Horizon only: the game waits while the headset is off the player's head or asleep, on the
+    // pause menu when no other screen is open: on.
+    Def {
+        key: "horizonPauseUnworn",
+        kind: Kind::Bool,
+        default: "true",
+        range: None,
+    },
     // Horizon only: in a world of one's own (single player, or the LAN host's), Visor's two-handed
     // play, where the off hand holds a hotbar slot it picks with its own wheel: off, so the off
     // hand holds the inventory's off-hand slot, as in vanilla and Vivecraft. A dedicated server's

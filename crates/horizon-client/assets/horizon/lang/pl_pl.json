@@ -1791,6 +1791,8 @@
   "horizon.vr.two_handed_play": "Gra oburącz",
   "horizon.vr.two_handed_play.tooltip": "W twoich własnych światach (gra jednoosobowa lub hostowany przez ciebie świat w sieci LAN) gra oburącz jak w Visor: druga ręka trzyma przedmiot z pola paska narzędzi, które wybiera własnym kołem. Po wyłączeniu druga ręka trzyma przedmiot z pola drugiej ręki w ekwipunku, jak w klasycznej grze i w Vivecraft. Działa od następnego uruchomienia gry; serwer decyduje za swoich graczy.",
   "horizon.vr.comfort": "Komfort",
+  "horizon.vr.pause_unworn": "Pauza po zdjęciu gogli",
+  "horizon.vr.pause_unworn.tooltip": "Gra czeka, dopóki gogle są zdjęte lub uśpione: otwiera się menu pauzy albo zostaje ekran, który był otwarty. W twoich własnych światach czas staje; na serwerze lub w świecie udostępnionym w sieci LAN płynie dalej.",
   "horizon.vr.hud_arm": "Ręka z HUD",
   "horizon.vr.hud_arm.tooltip": "Gdy HUD jest na ramieniu lub dłoni: ręka, na której się znajduje, razem z paskiem narzędzi (w Vivecraft to zawsze druga ręka). Dotknij pola przeciwną ręką i naciśnij jej spust, aby je wybrać. Aby zamiast tego mieć HUD Visor przed oczami i koło na chwycie, ustaw „Blokada orientacji HUD” na „Głowa”.",
   "horizon.vr.arm_hud_content": "Zawartość HUD na ręce",

@@ -353,6 +353,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
         PageId::World => Vec::new(),
         PageId::Comfort => {
             let mut v = vec![
+                Opt("horizonPauseUnworn"),
                 Opt("visorInBlockVignette"),
                 Opt("vrWorldRotationIncrement"),
                 Opt("worldRotationXSensitivity"),
@@ -795,9 +796,11 @@ mod tests {
     }
 
     #[test]
-    fn the_comfort_page_offers_the_vignette_with_its_size_once_it_is_on() {
+    fn the_comfort_page_offers_the_pause_and_the_vignette_with_its_size_once_it_is_on() {
         let mut s = VrSettings::horizon();
         let page = |s: &_| entries(PageId::Comfort, s, false);
+        assert!(offered().contains(&"horizonPauseUnworn"));
+        assert!(s.bool("horizonPauseUnworn"), "on unless turned off");
         assert!(page(&s).contains(&Opt("fovReduction")));
         assert!(!page(&s).contains(&Opt("fovReductionMin")));
         s.set_bool("fovReduction", true);

@@ -2044,6 +2044,8 @@
   "horizon.vr.two_handed_play": "Jogo com as duas mãos",
   "horizon.vr.two_handed_play.tooltip": "Nos seus próprios mundos (um jogador, ou um mundo em LAN que você hospeda), o jogo com as duas mãos do Visor: a mão secundária segura um espaço da barra rápida que ela escolhe com a própria roda. Desativado, a mão secundária segura o espaço de mão secundária do inventário, como no vanilla e no Vivecraft. Entra em vigor na próxima vez que o jogo iniciar; um servidor decide pelos próprios jogadores.",
   "horizon.vr.comfort": "Conforto",
+  "horizon.vr.pause_unworn": "Pausar ao tirar o headset",
+  "horizon.vr.pause_unworn.tooltip": "O jogo espera enquanto o headset está fora da cabeça ou em repouso: o menu de pausa se abre, ou a tela que você deixou aberta continua lá. Nos seus próprios mundos o tempo para; em um servidor, ou em um mundo aberto para a LAN, ele continua.",
   "horizon.vr.hud_arm": "Braço do HUD",
   "horizon.vr.hud_arm.tooltip": "Com o HUD no pulso ou na mão: o braço em que ele fica, com a barra rápida (no Vivecraft é sempre a mão secundária). Toque em um espaço com a outra mão e puxe o gatilho dessa mão para escolhê-lo. Para usar o HUD do Visor na frente dos olhos e a roda do grip, defina Bloqueio de orientação do HUD como Cabeça.",
   "horizon.vr.arm_hud_content": "Conteúdo do HUD no braço",

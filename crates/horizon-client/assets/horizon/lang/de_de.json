@@ -1795,6 +1795,8 @@
   "horizon.vr.two_handed_play": "Beidhändiges Spielen",
   "horizon.vr.two_handed_play.tooltip": "In deinen eigenen Welten (Einzelspieler oder eine LAN-Welt, die du hostest) das beidhändige Spielen von Visor: Die Zweithand hält einen Platz der Schnellzugriffsleiste, den sie mit ihrem eigenen Rad wählt. Ist dies aus, hält die Zweithand den Zweithand-Platz des Inventars, wie in Vanilla und Vivecraft. Wirkt beim nächsten Spielstart; ein Server entscheidet für seine eigenen Spieler.",
   "horizon.vr.comfort": "Komfort",
+  "horizon.vr.pause_unworn": "Pause beim Absetzen",
+  "horizon.vr.pause_unworn.tooltip": "Das Spiel wartet, solange das Headset abgesetzt ist oder schläft: Das Pausenmenü öffnet sich, oder der offen gelassene Bildschirm bleibt. In deinen eigenen Welten steht die Zeit still; auf einem Server oder in einer im LAN geöffneten Welt läuft sie weiter.",
   "horizon.vr.hud_arm": "HUD-Arm",
   "horizon.vr.hud_arm.tooltip": "Mit dem HUD am Handgelenk oder an der Hand: der Arm, an dem es sitzt, samt seiner Schnellzugriffsleiste (bei Vivecraft immer die Zweithand). Berühre einen Platz mit der anderen Hand und drücke den Trigger dieser Hand, um ihn zu wählen. Wenn du stattdessen das HUD von Visor vor den Augen und das Rad der Grifftaste willst, stelle „HUD Position“ auf „Kopf“.",
   "horizon.vr.arm_hud_content": "Inhalt des Arm-HUDs",
