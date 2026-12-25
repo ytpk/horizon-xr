@@ -71,6 +71,8 @@ pub enum PageId {
     World,
     /// Horizon only, after Visor's categories: what keeps the player at ease in the headset.
     Comfort,
+    /// Horizon only: Vivecraft's own options that act in a headset and that Visor has none of.
+    Advanced,
 }
 
 impl PageId {
@@ -114,6 +116,7 @@ impl PageId {
             PageId::Overlays => "horizon.visor.overlays",
             PageId::World => "visor.options.world.button",
             PageId::Comfort => "horizon.vr.comfort",
+            PageId::Advanced => "horizon.vr.advanced",
         }
     }
     /// The label of the button that opens the page.
@@ -156,6 +159,7 @@ impl PageId {
             PageId::Overlays => "horizon.visor.overlays",
             PageId::World => "visor.options.world.button",
             PageId::Comfort => "horizon.vr.comfort",
+            PageId::Advanced => "horizon.vr.advanced",
         }
     }
 }
@@ -182,6 +186,8 @@ pub enum Entry {
     /// Horizon's graphics preset (the Quest 3/3S one first), stepped and applied from a headset's
     /// VR settings: a desktop has it in Video Settings, a headset only here.
     GraphicsPreset,
+    /// A line of text across the page, by lang key.
+    Note(&'static str),
     /// An empty cell.
     Blank,
 }
@@ -204,6 +210,7 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             Entry::Page(PageId::Gui),
             Entry::Page(PageId::World),
             Entry::Page(PageId::Comfort),
+            Entry::Page(PageId::Advanced),
         ],
         PageId::Presets => vec![
             Entry::GraphicsPreset,
@@ -235,6 +242,8 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
         PageId::VBody => vec![
             Entry::Page(PageId::BodySelect),
             Entry::Page(PageId::Height),
+            Opt("seated"),
+            Opt("worldScale"),
             Opt("visorBodyTracking"),
             Opt("visorHandTracking"),
         ],
@@ -364,6 +373,32 @@ pub fn entries(page: PageId, s: &VrSettings, server_limited_teleport: bool) -> V
             }
             v
         }
+        PageId::Advanced => vec![
+            Opt("bowMode"),
+            Opt("backpackSwitching"),
+            Opt("weaponCollisionNew"),
+            Opt("realisticBlockInteractEnabled"),
+            Opt("renderInGameCrosshairMode"),
+            Opt("crosshairScale"),
+            Opt("crosshairScalesWithDistance"),
+            Opt("renderBlockOutlineMode"),
+            Opt("vrTouchHotbar"),
+            Opt("vrHudWristOffset"),
+            Opt("guiAppearOverBlock"),
+            Opt("vehicleRotation"),
+            Opt("walkMultiplier"),
+            Opt("horizonVivecraftRoomWalk"),
+            // Visor's swings and climbing (`visor_mechanics`) read none of these.
+            Entry::Note("horizon.vr.advanced.vivecraft_rules"),
+            Opt("horizonVrProtocol"),
+            Opt("climbingAutoGrab"),
+            Opt("entityCollision"),
+            Opt("blockCollision"),
+            Opt("onlySwordCollision"),
+            Opt("swordBlockCollision"),
+            Opt("reducedPlayerReach"),
+            Opt("allowBreakingClimbable"),
+        ],
         PageId::Visor => vec![
             Opt("horizonVrProtocol"),
             Opt("visorKeyboard"),
@@ -665,6 +700,7 @@ mod tests {
                 PageId::Hotbar,
                 PageId::World,
                 PageId::Comfort,
+                PageId::Advanced,
             ] {
                 for e in entries(page, &s, true) {
                     if let Entry::Opt(k) = e {
@@ -765,7 +801,7 @@ mod tests {
     }
 
     #[test]
-    fn the_main_page_lists_visors_categories_in_its_order_then_comfort() {
+    fn the_main_page_lists_visors_categories_in_its_order_then_horizons() {
         let s = VrSettings::horizon();
         let pages: Vec<_> = entries(PageId::Main, &s, false)
             .into_iter()
@@ -787,11 +823,43 @@ mod tests {
                 PageId::Gui,
                 PageId::World,
                 PageId::Comfort,
+                PageId::Advanced,
             ]
         );
         // None of Vivecraft's pages is reachable from it.
         for page in &pages {
             assert!(!page.title().starts_with("vivecraft."), "{page:?}");
+        }
+    }
+
+    #[test]
+    fn the_seated_mode_the_world_scale_and_vivecrafts_options_can_be_reached() {
+        let keys = offered();
+        for key in [
+            "seated",
+            "worldScale",
+            "bowMode",
+            "backpackSwitching",
+            "entityCollision",
+        ] {
+            assert!(keys.contains(&key), "{key}");
+        }
+        // Vivecraft's options that act on nothing in the game are not offered.
+        for key in [
+            "feetCollision",
+            "doorHitting",
+            "roomscaleSpearLunge",
+            "vanillaClimbing",
+            "useCrosshairOcclusion",
+            "realisticEntityInteractEnabled",
+            "menuCrosshairScale",
+            "hudOcclusion",
+            "menuBackground",
+            "inertiaFactor",
+            "keyholeX",
+            "aimDevice",
+        ] {
+            assert!(!keys.contains(&key), "{key}");
         }
     }
 

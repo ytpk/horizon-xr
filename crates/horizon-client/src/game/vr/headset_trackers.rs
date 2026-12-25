@@ -122,7 +122,10 @@ impl Game<'_> {
         let playing = !settings.seated()
             && self.player.is_some()
             && !self.spectator()
-            && self.screen == super::Screen::Playing;
+            && self.screen == super::Screen::Playing
+            // A screen closed by this frame's click: its trigger is still down, and is not play's
+            // before the headset's next frame (`screen_buttons::PlayButtons`).
+            && !headset::menu();
         // The bow takes the main trigger while an arrow is at its string.
         let bow = self.headset_bow(event_loop, id, playing);
         if !playing {
@@ -130,10 +133,7 @@ impl Game<'_> {
             self.headset_capture_triggers([false; 2]);
             return;
         }
-        let touching = if (settings.bool("realisticBlockInteractEnabled")
-            || settings.bool("realisticEntityInteractEnabled"))
-            && !bow
-        {
+        let touching = if settings.bool("realisticBlockInteractEnabled") && !bow {
             self.headset_touch(event_loop, id)
         } else {
             self.pad.headset.trackers.touching = [None, None];

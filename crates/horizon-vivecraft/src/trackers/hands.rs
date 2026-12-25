@@ -182,6 +182,25 @@ impl BackpackTracker {
     }
 }
 
+/// `KeybindHandler`'s quick swap (`key.vivecraft.quickSwap`), the main hand's backpack binding:
+/// to the first hotbar slot, and back to the one it came from.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct QuickSwap {
+    previous: usize,
+}
+
+impl QuickSwap {
+    /// The slot to select, from the `selected` one.
+    pub fn swap(&mut self, selected: usize) -> usize {
+        if selected != 0 {
+            self.previous = selected;
+            0
+        } else {
+            std::mem::take(&mut self.previous)
+        }
+    }
+}
+
 /// `BowTracker`: drawing a bow by the distance between the hands.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct BowTracker {
@@ -349,6 +368,18 @@ mod tests {
     use super::*;
     use crate::vr_data::{DataSettings, RoomPose, RoomPoses};
     use glam::{DVec3, Quat};
+
+    #[test]
+    fn the_main_hands_quick_swap_goes_to_the_first_slot_and_back() {
+        let mut swap = QuickSwap::default();
+        assert_eq!(swap.swap(0), 0, "nothing to go back to");
+        assert_eq!(swap.swap(5), 0);
+        assert_eq!(swap.swap(0), 5);
+        // Another slot picked by hand in between is the one it comes back to.
+        assert_eq!(swap.swap(3), 0);
+        assert_eq!(swap.swap(0), 3);
+        assert_eq!(swap.swap(0), 0);
+    }
 
     fn room(main: Vec3, off: Vec3, off_rot: Quat) -> VrData {
         let head = RoomPose {

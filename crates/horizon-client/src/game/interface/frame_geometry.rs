@@ -638,11 +638,9 @@ impl Game<'_> {
         for vertex in &mut out {
             vertex.layer &= !horizon_client::gfx::OIT_ENTITY;
         }
-        if vr_hands.is_some() && !self.ui.hide_gui {
-            gui_hands.extend(std::mem::take(&mut self.hand_crosshair));
-        } else if !self.hand_crosshair.is_empty() {
-            super::headset::crosshair_state("dropped: no hand frames or the HUD hidden");
-        }
+        // A headset's, made only while it is to show (`headset_pointer_lines`): seated too, where
+        // no hand is tracked and the head aims.
+        gui_hands.extend(std::mem::take(&mut self.hand_crosshair));
         self.hand_gui_quads = (gui_hands.len() / 4) as u32;
         out.extend(gui_hands);
         (out, runs)

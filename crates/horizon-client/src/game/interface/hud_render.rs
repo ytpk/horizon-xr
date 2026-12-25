@@ -12,6 +12,20 @@ pub(super) fn debug_crosshair_drawn(
     enabled && first_person && !hide_gui && !panorama && !overlay_holds_view
 }
 
+/// Whether the block outline goes unseen before the game's own reasons: with the HUD hidden (F1),
+/// or by `renderBlockOutlineMode` in a headset (Vivecraft's `GameRendererVRMixin`).
+pub(super) fn block_outline_hidden(
+    hide_gui: bool,
+    headset: Option<horizon_client::headset::PointerElement>,
+) -> bool {
+    use horizon_client::headset::PointerElement;
+    match headset {
+        Some(PointerElement::Always) => false,
+        Some(PointerElement::Never) => true,
+        Some(PointerElement::WithHud) | None => hide_gui,
+    }
+}
+
 /// GameRenderer.shouldRenderBlockOutline, and only over a level. A panorama frame (the title
 /// screen, LevelLoadingScreen's Reason.OTHER) replaces the level vanilla draws under it, so the
 /// player's target must not leave its outline there.

@@ -126,6 +126,11 @@ impl Game<'_> {
         }
     }
 
+    /// `renderBlockOutlineMode`, in a headset.
+    pub(super) fn headset_outline_mode(&self) -> Option<headset::PointerElement> {
+        headset::active().then(|| headset::settings().block_outline_mode())
+    }
+
     /// The headset is off the player's head (or asleep) and the game is to wait for it
     /// (`horizonPauseUnworn`).
     pub(super) fn headset_taken_off(&self) -> bool {
@@ -705,20 +710,23 @@ impl Game<'_> {
         target
     }
 
-    /// The ray targeting runs along, standing: where the acting hand's
-    /// controller starts it from the eyes, and its direction, in the world.
+    /// The ray targeting runs along: where the acting hand's controller
+    /// (seated, the head) starts it from the eyes, and its direction, in the
+    /// world.
     pub(super) fn headset_ray(&self) -> Option<([f64; 3], [f64; 3])> {
-        if self.serving.is_some() || headset::settings().seated() || self.camera_mob().is_some() {
+        if self.serving.is_some() || self.camera_mob().is_some() {
             return None;
         }
         let hand = if self.headset_off_acts() {
             headset::off_hand()
         } else {
             headset::main_hand()
-        }?;
+        };
+        let head = headset::head_offset().zip(headset::room().map(|r| r.head.1));
+        let (from, turn) = aim_pose(headset::settings().seated(), head, hand)?;
         let body = headset::body_yaw();
-        let at = headset::to_world(body, hand.aim.0);
-        let along = headset::to_world(body, hand.aim.1 * glam::Vec3::NEG_Z).normalize();
+        let at = headset::to_world(body, from);
+        let along = headset::to_world(body, turn * glam::Vec3::NEG_Z).normalize();
         Some((
             at.to_array().map(f64::from),
             along.to_array().map(f64::from),
@@ -1049,7 +1057,7 @@ impl Game<'_> {
             in_level: true,
             hud_hidden: self.ui.hide_gui,
             bow_notched: self.headset_drawn_bow_frame().is_some(),
-            world_scale: 1.0,
+            world_scale: headset::world_scale(),
             ..Default::default()
         };
         if !crosshair::should_render(&settings, &context) {
@@ -1070,7 +1078,7 @@ impl Game<'_> {
             return;
         };
         let Some(target) = self.headset_target(false) else {
-            crosshair_state("hidden: no aim ray (untracked or seated)");
+            crosshair_state("hidden: no aim ray");
             return;
         };
         // Vivecraft's yaw is the world's, ours is the play space's.
@@ -1080,7 +1088,9 @@ impl Game<'_> {
         }
         // The off hand's too (`horizonOffhandCrosshair`, Horizon's): its trigger attacks and
         // uses as the main hand's does, aimed from it (`headset_off_acts`).
+        // Seated, both hands aim where the head does.
         if settings.bool("horizonOffhandCrosshair")
+            && !settings.seated()
             && radial[1].is_none()
             && headset::off_hand().is_some()
             && let Some(target) = self.headset_target(true)
@@ -1129,7 +1139,7 @@ impl Game<'_> {
             aim[0],
             aim[1],
             distance,
-            1.0,
+            headset::world_scale(),
         );
         let centre = glam::DVec3::from_array(target.end)
             + (quad.right.cross(quad.up) * 0.01 * if face.is_some() { 1.0 } else { -1.0 })
@@ -1166,6 +1176,16 @@ impl Game<'_> {
 /// turning.
 fn followed_yaw(last: Option<f32>, head: Option<f32>, aim: f32) -> f32 {
     last.or(head).unwrap_or(aim)
+}
+
+/// What aims: standing, the acting hand's controller; seated, the head from where it leans
+/// (`MCVR.updateAim`: `aimSource` is the middle of the eyes), whatever the hands hold.
+fn aim_pose(
+    seated: bool,
+    head: Option<(glam::Vec3, glam::Quat)>,
+    hand: Option<headset::HandPose>,
+) -> Option<(glam::Vec3, glam::Quat)> {
+    if seated { head } else { hand.map(|h| h.aim) }
 }
 
 /// Logs what became of the headset's crosshair when that changes (`Horizon XR: crosshair ...`),
@@ -1403,6 +1423,35 @@ mod tests {
                 assert_eq!(left_on(Screen::Paused), (Screen::Paused, true), "{case}");
             }
         });
+    }
+
+    #[test]
+    fn seated_the_head_aims_from_where_it_leans_and_standing_the_hand_does() {
+        let head = (glam::Vec3::new(0.2, -0.1, 0.0), glam::Quat::from_rotation_y(0.5));
+        let hand = headset::HandPose {
+            grip: (glam::Vec3::ZERO, glam::Quat::IDENTITY),
+            aim: (glam::Vec3::new(0.3, -0.4, -0.2), glam::Quat::IDENTITY),
+        };
+        assert_eq!(aim_pose(true, Some(head), Some(hand)), Some(head));
+        assert_eq!(aim_pose(true, Some(head), None), Some(head));
+        assert_eq!(aim_pose(false, Some(head), Some(hand)), Some(hand.aim));
+        // A hand out of sight aims at nothing of its own: the player's look does (`Game::aim`).
+        assert_eq!(aim_pose(false, Some(head), None), None);
+    }
+
+    #[test]
+    fn the_block_outline_follows_its_option_in_a_headset_alone() {
+        use crate::game::hud_render::block_outline_hidden;
+        use headset::PointerElement::{Always, Never, WithHud};
+        for (mode, shown, hud_hidden) in [
+            (None, false, true),
+            (Some(WithHud), false, true),
+            (Some(Always), false, false),
+            (Some(Never), true, true),
+        ] {
+            assert_eq!(block_outline_hidden(false, mode), shown, "{mode:?}");
+            assert_eq!(block_outline_hidden(true, mode), hud_hidden, "{mode:?}");
+        }
     }
 
     #[test]

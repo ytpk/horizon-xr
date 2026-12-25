@@ -3256,7 +3256,8 @@ impl OptionsUi {
                             graphics_preset_label(s.horizon.preset),
                             Act::GraphicsPreset,
                         )),
-                        Entry::Blank => None,
+                        // A row of its own, below.
+                        Entry::Note(_) | Entry::Blank => None,
                     }
                 };
                 let cells = entries(id, &s.vr, false);
@@ -3268,17 +3269,22 @@ impl OptionsUi {
                         Row::Note(tr("horizon.visor.world.note.file").plain()),
                     ];
                 }
-                let mut rows: Vec<Row> = cells
-                    .chunks(2)
-                    .filter_map(|c| {
+                let mut rows: Vec<Row> = Vec::new();
+                for part in cells.split_inclusive(|e| matches!(e, Entry::Note(_))) {
+                    let (part, note) = match part.split_last() {
+                        Some((Entry::Note(key), part)) => (part, Some(*key)),
+                        _ => (part, None),
+                    };
+                    rows.extend(part.chunks(2).filter_map(|c| {
                         let (a, b) = (cell(c[0]), c.get(1).copied().and_then(cell));
                         match (a, b) {
                             (Some(a), b) => Some(Row::Buttons(a, b)),
                             (None, Some(b)) => Some(Row::Buttons(b, None)),
                             (None, None) => None,
                         }
-                    })
-                    .collect();
+                    }));
+                    rows.extend(note.map(|key| Row::Note(tr(key).plain())));
+                }
                 if cells.first() == Some(&Entry::GraphicsPreset) {
                     // Under the preset button: what the Quest profile asks of the headset, and,
                     // only when one is needed, the restart its resolution or foveation waits for.
@@ -7264,6 +7270,32 @@ mod tests {
             assert_eq!(s.horizon.preset, crate::graphics::Preset::Quality);
             assert_eq!(s.render_distance, 16);
         }
+    }
+
+    #[test]
+    fn a_vr_pages_note_has_a_row_of_its_own_between_the_options() {
+        use horizon_vivecraft::pages::{Entry, PageId, entries};
+        let s = Settings::default();
+        let cells = entries(PageId::Advanced, &s.vr, false);
+        let at = cells.iter().position(|e| matches!(e, Entry::Note(_)));
+        let at = at.expect("the page has a note");
+        let mut ui = OptionsUi::default();
+        ui.show(Page::Vr(PageId::Advanced));
+        let rows = ui.list_rows(&s);
+        // Two options a row, down to the note and again under it: none is lost.
+        assert!(matches!(rows[at.div_ceil(2)], Row::Note(_)));
+        let options: usize = rows
+            .iter()
+            .map(|row| match row {
+                Row::Buttons(_, second) => 1 + usize::from(second.is_some()),
+                _ => 0,
+            })
+            .sum();
+        assert_eq!(options, cells.len() - 1);
+        assert_eq!(
+            rows.len(),
+            at.div_ceil(2) + 1 + (cells.len() - at - 1).div_ceil(2)
+        );
     }
 
     #[test]
