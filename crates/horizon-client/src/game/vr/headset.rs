@@ -126,6 +126,15 @@ impl Game<'_> {
         }
     }
 
+    /// The headset is off the player's head (or asleep) and the game is to wait for it
+    /// (`horizonPauseUnworn`).
+    pub(super) fn headset_taken_off(&self) -> bool {
+        !headset::worn()
+            && headset::settings().bool("horizonPauseUnworn")
+            && !self.options.no_pause
+            && self.control.is_none()
+    }
+
     /// Once per loop iteration, before the pad: tell the headset whether a
     /// screen shows, and move and click the pointer on it.
     pub(super) fn headset_frame(&mut self, event_loop: &dyn EventLoopCtl) {
@@ -399,7 +408,9 @@ impl Game<'_> {
         // Visor's X is the off hand's right click (`ActionRightMouse`): it uses what the off hand
         // holds, and the off hand also acts for a swing, a meal or a shield.
         headset::off_use()
-            || (self.offhand_redirect.is_some() && off.trigger > 0.5 && !self.vr_radial_triggers()[1])
+            || (self.offhand_redirect.is_some()
+                && off.trigger > 0.5
+                && !self.vr_radial_triggers()[1])
             || self.pad.headset.off_pending
             || self.pad.headset.eating == Some(Hand::Off)
             || self.used_hand() == Some(Hand::Off)
@@ -516,7 +527,8 @@ impl Game<'_> {
     /// player's `yaw` and `pitch` are the aim hand's, so nothing that is drawn or heard from
     /// the camera may read those.
     pub(super) fn headset_facing(&self) -> Option<(f32, f32)> {
-        if !headset::active() || self.camera_type != horizon_client::camera::CameraType::FirstPerson {
+        if !headset::active() || self.camera_type != horizon_client::camera::CameraType::FirstPerson
+        {
             return None;
         }
         let head = headset::head()?;
@@ -1047,7 +1059,13 @@ impl Game<'_> {
         // Visor's crosshair (`HandEffectCrosshair`) is the vanilla crosshair sprite. The GUI
         // atlas keys its sprites by their path under `textures/` (`gui/sprites/hud/crosshair`),
         // not by the sprite id the HUD draws with.
-        let Some(sprite) = self.gui.atlas.sprites.get("gui/sprites/hud/crosshair").copied() else {
+        let Some(sprite) = self
+            .gui
+            .atlas
+            .sprites
+            .get("gui/sprites/hud/crosshair")
+            .copied()
+        else {
             crosshair_state("hidden: no gui/sprites/hud/crosshair in the GUI atlas");
             return;
         };
@@ -1317,7 +1335,8 @@ mod tests {
             let (west, east) = (90.0, -90.0);
             let fog = |game: &Game<'_>, camera_yaw: f32| {
                 let at = glam::DVec3::new(0.5, 100.0, 0.5);
-                game.frame_fog(at, (camera_yaw, 0.0), &sky, 0, [0.0; 3]).color
+                game.frame_fog(at, (camera_yaw, 0.0), &sky, 0, [0.0; 3])
+                    .color
             };
             game.yaw = east;
             let (to_sun, away) = (fog(game, west), fog(game, east));
@@ -1325,6 +1344,64 @@ mod tests {
             assert!(to_sun[2] < away[2] - 0.1, "{to_sun:?} {away:?}");
             game.yaw = west;
             assert_eq!((fog(game, west), fog(game, east)), (to_sun, away));
+        });
+    }
+
+    /// The headset comes off: the game goes to its pause menu, and a world of the player's own
+    /// stands still under a screen left open, until the headset is back or if it is not to.
+    #[test]
+    #[ignore = "daily"]
+    fn a_headset_taken_off_pauses_the_game_and_the_world_under_an_open_screen() {
+        use crate::game::Screen;
+        use horizon_client::motion::PlayerMotion;
+        use horizon_core::geometry::Vec3;
+        struct PutBack(std::sync::Arc<headset::VrSettings>);
+        impl Drop for PutBack {
+            fn drop(&mut self) {
+                headset::set_worn(true);
+                headset::set_settings(&self.0);
+            }
+        }
+        let Some(root) = std::env::var_os("HORIZON_TEST_RESOURCES") else {
+            return;
+        };
+        crate::game::native_entity_refs::tests::with_game_at(root.into(), |game| {
+            let _put_back = PutBack(headset::settings());
+            game.title = None;
+            game.options.no_pause = false;
+            game.player = Some(PlayerMotion::new(game.motion, Vec3::new(0.5, 64.0, 0.5)).unwrap());
+            // The screen the game ends up on, and whether the world stands still under it.
+            let mut left_on = |screen: Screen| {
+                game.screen = screen;
+                game.pause_if_inactive();
+                (game.screen, game.pauses_game())
+            };
+            for (worn, wanted, waits) in [
+                (true, true, false),
+                (false, true, true),
+                (false, false, false),
+            ] {
+                headset::set_worn(worn);
+                let mut settings = headset::VrSettings::horizon();
+                settings.set_bool("horizonPauseUnworn", wanted);
+                headset::set_settings(&std::sync::Arc::new(settings));
+                let case = format!("worn {worn}, wanted {wanted}");
+                let playing = if waits {
+                    Screen::Paused
+                } else {
+                    Screen::Playing
+                };
+                assert_eq!(left_on(Screen::Playing), (playing, waits), "{case}");
+                for screen in [
+                    Screen::Inventory,
+                    Screen::Chat,
+                    Screen::GameMenu,
+                    Screen::Dead,
+                ] {
+                    assert_eq!(left_on(screen), (screen, waits), "{case}");
+                }
+                assert_eq!(left_on(Screen::Paused), (Screen::Paused, true), "{case}");
+            }
         });
     }
 

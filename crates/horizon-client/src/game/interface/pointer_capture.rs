@@ -69,20 +69,25 @@ impl Game<'_> {
         let zoom = self.zoom_turn_scale();
         self.turn_player(x * zoom, y * zoom);
     }
-    /// `Minecraft.pause`: a single-player game with a pausing screen open.
+    /// `Minecraft.pause`: a single-player game with a pausing screen open, or any screen while
+    /// the headset is off (a chest left open does not pause by itself). A level still loading
+    /// goes on loading.
     pub(super) fn pauses_game(&self) -> bool {
+        let waits_for_headset =
+            self.headset_taken_off() && self.player.is_some() && !self.remote_input_pending();
         self.has_singleplayer_server()
             && !self.is_published()
             && !self.has_split_players()
             && self.title.is_none()
-            && top_screen_pauses(
-                // A dialog (and its warning or waiting screen) is the
-                // screen Minecraft set, over whatever was open.
-                self.dialog_open().then(|| self.dialogs.pauses_world()),
-                self.book.as_ref().map(|book| book.pauses_world()),
-                self.screen.is_pause_screen(),
-                self.win_screen_pauses(),
-            )
+            && (waits_for_headset
+                || top_screen_pauses(
+                    // A dialog (and its warning or waiting screen) is the
+                    // screen Minecraft set, over whatever was open.
+                    self.dialog_open().then(|| self.dialogs.pauses_world()),
+                    self.book.as_ref().map(|book| book.pauses_world()),
+                    self.screen.is_pause_screen(),
+                    self.win_screen_pauses(),
+                ))
     }
     /// A screen open over gameplay while `screen` stays `Playing`: a book or
     /// lectern, a sign, a server dialog, the code of conduct, a link or
@@ -100,23 +105,24 @@ impl Game<'_> {
             || self.server_packs.prompt.is_some()
     }
     /// `Minecraft.pauseIfInactive`: a window without focus for more than 500 ms
-    /// pauses the game. An open screen (books, signs, the pack prompt, a server
-    /// dialog) stays instead of pausing (`Gui.setPauseScreen`). So does the
-    /// level loading screen, drawn over `Screen::Playing` while a world's
-    /// terrain comes in: vanilla's `screen` is the `LevelLoadingScreen` then,
-    /// not null (#19952).
+    /// pauses the game, and so does a headset taken off. An open screen (books,
+    /// signs, the pack prompt, a server dialog) stays instead of pausing
+    /// (`Gui.setPauseScreen`). So does the level loading screen, drawn over
+    /// `Screen::Playing` while a world's terrain comes in: vanilla's `screen`
+    /// is the `LevelLoadingScreen` then, not null (#19952).
     pub(super) fn pause_if_inactive(&mut self) {
-        if self
+        let unfocused = self
             .focus_lost
             .is_some_and(|t| t.elapsed() > Duration::from_millis(500))
+            && self.settings.file.bool("pauseOnLostFocus")
+            && !self.pad_keeps_playing_unfocused();
+        if (unfocused || self.headset_taken_off())
             && self.control.is_none()
             && self.screen == Screen::Playing
             && !self.remote_screen_up()
             && !studio_suppresses_focus_pause(self.replay.playing(), self.studio.flying())
             && self.player.is_some()
             && !self.options.no_pause
-            && self.settings.file.bool("pauseOnLostFocus")
-            && !self.pad_keeps_playing_unfocused()
             && self.book.is_none()
             && self.sign_edit.is_none()
             && self.server_packs.prompt.is_none()

@@ -156,6 +156,8 @@ struct State {
     menu: bool,
     /// The player is in a world, whatever hides it.
     in_world: bool,
+    /// The headset is on the player's head and shows the game.
+    worn: bool,
     /// The game's yaw minus the head's: where the play space faces in the world.
     body_yaw: f32,
     /// Snap turns asked for and not yet taken, in degrees (positive: right).
@@ -248,6 +250,7 @@ static STATE: Mutex<State> = Mutex::new(State {
     pointer_buttons: [false; 2],
     menu: true,
     in_world: false,
+    worn: true,
     body_yaw: 0.0,
     snap: 0.0,
     hands: [None; 2],
@@ -455,6 +458,14 @@ pub fn set_in_world(on: bool) {
 }
 pub fn in_world() -> bool {
     with(|s| s.in_world)
+}
+
+/// The headset is on the player's head and shows the game; a flat screen always counts as worn.
+pub fn set_worn(on: bool) {
+    with(|s| s.worn = on);
+}
+pub fn worn() -> bool {
+    with(|s| s.worn)
 }
 
 /// The game's yaw minus the head's, in degrees.

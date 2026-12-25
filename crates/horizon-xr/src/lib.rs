@@ -37,6 +37,7 @@ mod layer_filter;
 mod panel;
 mod permission;
 mod platform;
+mod presence;
 mod room_place;
 mod screen_buttons;
 mod screen_grab;
@@ -45,6 +46,7 @@ mod tracking;
 
 use actions::Controls;
 use panel::Panel;
+use presence::Presence;
 use room_place::RoomPlace;
 
 const VIEW_TYPE: xr::ViewConfigurationType = xr::ViewConfigurationType::PRIMARY_STEREO;
@@ -103,6 +105,7 @@ struct Session {
     space: xr::Space,
     space_type: xr::ReferenceSpaceType,
     place: RoomPlace,
+    presence: Presence,
     head_space: xr::Space,
     eyes: [Chain; 2],
     retired_eyes: Vec<[Chain; 2]>,
@@ -261,13 +264,14 @@ impl Quest {
         // (docs/visor-port.md, "Performance switches").
         log::info!(
             "Horizon XR: optional extensions: foveation {}, space warp {}, visibility mask {}, \
-             hand tracking {}, body tracking {} (full body {})",
+             hand tracking {}, body tracking {} (full body {}), user presence {}",
             available.fb_foveation && available.fb_foveation_vulkan,
             available.fb_space_warp,
             available.khr_visibility_mask,
             available.ext_hand_tracking,
             available.fb_body_tracking,
-            available.meta_body_tracking_full_body
+            available.meta_body_tracking_full_body,
+            available.ext_user_presence
         );
         let mut extensions = xr::ExtensionSet::default();
         if enable2 {
@@ -287,6 +291,8 @@ impl Quest {
         extensions.meta_body_tracking_full_body =
             available.fb_body_tracking && available.meta_body_tracking_full_body;
         extensions.ext_performance_settings = available.ext_performance_settings;
+        // The sensor that tells whether the headset is on a head (`presence.rs`).
+        extensions.ext_user_presence = available.ext_user_presence;
         // The hidden-area mesh of each eye (`vis_mask`): only used when the player turns it on.
         extensions.khr_visibility_mask = available.khr_visibility_mask;
         // The HUD's opacity.
@@ -533,6 +539,7 @@ impl Quest {
             space,
             space_type,
             place,
+            presence: Presence::default(),
             head_space,
             eyes,
             menu,
@@ -1012,6 +1019,21 @@ fn walk_stick(stick: [f32; 2], menu: bool, teleports: bool) -> [f32; 2] {
     if teleports && !menu { [0.0; 2] } else { stick }
 }
 
+/// How far the comfort vignette closes in (`fovReduction`; 0 open, 1 whole) while the stick
+/// walks the player (`walk`, after `walk_stick`: aiming a teleport moves nothing, and Vivecraft
+/// narrows the view in free move alone) or the view turns (`turning`, 0..1).
+fn comfort_vignette(
+    settings: &horizon_vivecraft::settings::VrSettings,
+    walk: [f32; 2],
+    turning: f32,
+) -> f32 {
+    if !settings.bool("fovReduction") {
+        return 0.0;
+    }
+    let walking = ((walk[0].hypot(walk[1]) - 0.15) / 0.85).clamp(0.0, 1.0);
+    (1.0 - settings.float("fovReductionMin")).clamp(0.0, 1.0) * walking.max(turning)
+}
+
 fn neutral_rest_height(
     settings: &horizon_vivecraft::settings::VrSettings,
     tracked_eye: f32,
@@ -1074,6 +1096,7 @@ impl Session {
                         xr::SessionState::READY => match self.session.begin(VIEW_TYPE) {
                             Ok(_) => {
                                 self.running = true;
+                                self.presence.restarted();
                                 // The headset is put on: maybe facing another way.
                                 self.place.stale();
                                 // Back from a sleep, the display and the clocks are at the
@@ -1114,6 +1137,17 @@ impl Session {
                     change.from_level(),
                     change.to_level()
                 ),
+                xr::Event::UserPresenceChangedEXT(change) => {
+                    log::info!(
+                        "Horizon XR: the headset is {}",
+                        if change.is_user_present() {
+                            "on a head"
+                        } else {
+                            "taken off"
+                        }
+                    );
+                    self.presence.sensed(change.is_user_present());
+                }
                 // The lens's hidden area changed (IPD adjusted, the headset refit).
                 xr::Event::VisibilityMaskChangedKHR(_) => self.hidden_stale = true,
                 // Recentred (the system's gesture): the play space moved under the head.
@@ -1126,6 +1160,25 @@ impl Session {
                 _ => {}
             }
         }
+        if self
+            .presence
+            .follow(self.shown(), std::time::Instant::now())
+        {
+            // Put on again, maybe facing another way: the title's room, or the screen left open
+            // (the pause menu opened where the headset was taken off), comes ahead of the head.
+            self.place.stale();
+            self.panel = None;
+            self.grab.clear();
+        }
+        input::set_worn(self.presence.worn());
+    }
+
+    /// The headset shows the game, its system menu over it or not.
+    fn shown(&self) -> bool {
+        matches!(
+            self.state,
+            xr::SessionState::VISIBLE | xr::SessionState::FOCUSED
+        )
     }
 
     /// The system closed the app (the headset's menu, Quit) or its VR service restarts: the game
@@ -1193,17 +1246,13 @@ impl Session {
         let settings = input::settings();
         input::set_active(self.running);
         let mut head = self.locate_head(time);
-        let shown = matches!(
-            self.state,
-            xr::SessionState::VISIBLE | xr::SessionState::FOCUSED
-        );
         let tracked = head.is_some_and(|l| {
             l.location_flags
                 .contains(xr::SpaceLocationFlags::ORIENTATION_TRACKED)
         });
         if self
             .place
-            .take_due(title && !input::in_world(), shown && tracked)
+            .take_due(title && !input::in_world(), self.shown() && tracked)
             && let Some(l) = head
         {
             self.put_room_ahead(quat(l.pose.orientation), vec3(l.pose.position));
@@ -1546,24 +1595,17 @@ impl Session {
                 self.turn_flash = 0.25;
             }
         }
-        // The vignette closes in while the sticks move or turn the view.
         let turning = if menu || increment != 0.0 {
             0.0
         } else {
             x.abs()
         };
         self.turn_flash = (self.turn_flash - dt).max(0.0);
-        let moving = if menu {
-            0.0
-        } else {
-            let tilt = (move_stick[0].powi(2) + move_stick[1].powi(2)).sqrt();
-            ((tilt - 0.15) / 0.85).clamp(0.0, 1.0)
-        };
-        let wanted = f32::from(u8::from(settings.bool("fovReduction")))
-            * (1.0 - settings.float("fovReductionMin")).clamp(0.0, 1.0)
-            * moving
-                .max(turning)
-                .max(if self.turn_flash > 0.0 { 1.0 } else { 0.0 });
+        let wanted = comfort_vignette(
+            &settings,
+            if menu { [0.0; 2] } else { pad.left },
+            if self.turn_flash > 0.0 { 1.0 } else { turning },
+        );
         // Visor's in-block vignette: the view darkens as the eyes near a solid block.
         let wanted = if settings.bool("visorInBlockVignette") {
             wanted.max(input::in_block())
@@ -2999,6 +3041,28 @@ mod tests {
         // Teleporting, the stick aims the arc; a menu keeps it for scrolling.
         assert_eq!(walk_stick([0.0, 1.0], false, true), [0.0; 2]);
         assert_eq!(walk_stick([0.0, 1.0], true, true), [0.0, 1.0]);
+    }
+
+    #[test]
+    fn the_comfort_vignette_closes_in_on_a_walk_or_a_turn_and_not_on_an_aimed_teleport() {
+        let mut settings = horizon_vivecraft::settings::VrSettings::horizon();
+        let vignette = |settings: &_, stick, teleports, turning| {
+            comfort_vignette(settings, walk_stick(stick, false, teleports), turning)
+        };
+        assert_eq!(vignette(&settings, [0.0, 1.0], false, 1.0), 0.0, "off");
+        settings.set_bool("fovReduction", true);
+        // The smaller the view the player asked for, the further it closes in.
+        for (size, whole) in [(0.1, 0.9), (0.25, 0.75), (0.7, 0.3)] {
+            settings.set_float("fovReductionMin", size);
+            for (stick, turning) in [([0.0, 1.0], 0.0), ([-1.0, 0.0], 0.0), ([0.0; 2], 1.0)] {
+                let level = vignette(&settings, stick, false, turning);
+                assert!((level - whole).abs() < 1e-5, "{size} {stick:?}: {level}");
+            }
+            let half = vignette(&settings, [0.0, 0.5], false, 0.0);
+            assert!(half > 0.0 && half < whole, "{size}: {half}");
+        }
+        assert_eq!(vignette(&settings, [0.1, 0.0], false, 0.0), 0.0, "at rest");
+        assert_eq!(vignette(&settings, [0.0, 1.0], true, 0.0), 0.0, "aiming");
     }
 
     #[test]
