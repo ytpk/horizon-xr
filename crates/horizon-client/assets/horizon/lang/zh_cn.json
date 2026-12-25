@@ -1786,6 +1786,8 @@
   "horizon.vr.two_handed_play": "双手游玩",
   "horizon.vr.two_handed_play.tooltip": "在你自己的世界中（单人游戏，或你开设的局域网世界）启用 Visor 的双手游玩：副手持有一个由其自身轮盘选择的快捷栏槽位。关闭时，副手持有物品栏中的副手槽位，与原版和 Vivecraft 相同。下次启动游戏时生效；在服务器上由服务器为其玩家决定。",
   "horizon.vr.comfort": "舒适",
+  "horizon.vr.advanced": "Vivecraft 高级",
+  "horizon.vr.advanced.vivecraft_rules": "以下选项仅在 Vivecraft 规则下生效：VR 协议设为 Vivecraft，或在装有 Vivecraft 的服务器上。",
   "horizon.vr.pause_unworn": "摘下头显时暂停",
   "horizon.vr.pause_unworn.tooltip": "头显摘下或休眠时，游戏会等待：打开暂停菜单，或保留你未关闭的界面。在你自己的世界中时间会停止；在服务器或对局域网开放的世界中，时间会继续。",
   "horizon.vr.hud_arm": "HUD 手臂",

@@ -22,7 +22,7 @@ use horizon_vivecraft::trackers::climb::{
     ClimbAction, ClimbBlock, ClimbInput, ClimbJump, ClimbPlayer, ClimbTracker, ClimbWorld,
     Climbable, Side,
 };
-use horizon_vivecraft::trackers::hands::{EatingTracker, UseAnimation};
+use horizon_vivecraft::trackers::hands::{EatingTracker, QuickSwap, UseAnimation};
 use horizon_vivecraft::trackers::moves::{RunTracker, SwimTracker};
 use horizon_vivecraft::trackers::scope::{BoatSteer, RowTracker, TelescopeTracker, steer_boat};
 use horizon_vivecraft::trackers::swing::{
@@ -62,6 +62,7 @@ pub(super) struct VrRuntime {
     /// Where each controller was last tracked.
     last_hands: LastHands,
     backpack: BackpackTracker,
+    quick_swap: QuickSwap,
     pub(super) swing: SwingTracker,
     teleport: TeleportTracker,
     /// The teleport binding (the off trigger) is held and teleporting is on.
@@ -82,7 +83,8 @@ pub(super) struct VrRuntime {
     swim_time: f32,
     last_frame: Option<Instant>,
     jump_until: Option<Instant>,
-    backpack_until: [Option<Instant>; 2],
+    /// The off hand's swap key is held until then.
+    backpack_until: Option<Instant>,
     /// A jump was made and the head has not come back down.
     pub(super) jumped: bool,
     /// Visor's auto height: where the head rests (`HeightEstimator`), and whether the hint was said.
@@ -106,6 +108,7 @@ impl Default for VrRuntime {
             epoch: 0,
             last_hands: LastHands::default(),
             backpack: BackpackTracker::default(),
+            quick_swap: QuickSwap::default(),
             swing: SwingTracker::default(),
             teleport: TeleportTracker::default(),
             teleport_binding: false,
@@ -122,7 +125,7 @@ impl Default for VrRuntime {
             swim_time: 0.0,
             last_frame: None,
             jump_until: None,
-            backpack_until: [None; 2],
+            backpack_until: None,
             jumped: false,
         }
     }
@@ -171,7 +174,7 @@ impl VrRuntime {
             self.sneak.sneak_override = false;
             self.sneak.sneak_counter = 0;
         }
-        self.backpack_until = [None; 2];
+        self.backpack_until = None;
         self.teleport_binding = false;
         self.teleport.inactive();
         self.jump_until = None;
@@ -362,6 +365,10 @@ impl Game<'_> {
         let override_on = self.vivecraft.teleport_override;
         // Visor: the server's supported movement and the player's own choice decide.
         let visor_teleport = self.visor_teleport_enabled();
+        // `BackpackTracker.isActive`: not in the middle of a click or with an arrow at the string.
+        let (attacking, bow) = (self.left, self.pad.headset.bow.nocked());
+        let climbing =
+            self.pad.headset.vr.climb.is_grabbing_ladder() || self.visor.climb.is_grabbed();
         let vr = &mut self.pad.headset.vr;
         vr.player.set_teleport_override(override_on);
         let teleport_on = visor_teleport.unwrap_or_else(|| {
@@ -421,18 +428,26 @@ impl Game<'_> {
             if vr.jump_until.is_some_and(|until| now < until) {
                 pad.set(Button::South, true);
             }
-            if vr.backpack.is_active(&settings, &flags, false, false) {
+            if vr
+                .backpack
+                .is_active(&settings, &flags, attacking || flags.spectator, bow)
+            {
                 let hits = vr.backpack.tick(&vr.player.room_pre);
                 for (c, hit) in hits.into_iter().enumerate() {
-                    if let Some(h) = hit {
-                        vr.backpack_until[c] = Some(now + BACKPACK_HOLD);
-                        headset::pulse(c == 0, 0.8, h.micros as f32 / 1.0e6 * 50.0);
+                    let Some(h) = hit.filter(|_| !climbing) else {
+                        continue;
+                    };
+                    // Vivecraft's bindings: the main hand's quick swap, the off hand's swap key.
+                    if c == 0 {
+                        let slot = vr.quick_swap.swap(self.selected);
+                        self.hotbar_presses.push(slot);
+                    } else {
+                        vr.backpack_until = Some(now + BACKPACK_HOLD);
                     }
+                    headset::pulse(c == 0, 0.8, h.micros as f32 / 1.0e6 * 50.0);
                 }
             }
-            // The off hand's swap key (the main hand's binding is the game's drop).
-            let off = 1;
-            if vr.backpack_until[off].is_some_and(|until| now < until) {
+            if vr.backpack_until.is_some_and(|until| now < until) {
                 pad.set(Button::West, true);
             }
         } else {

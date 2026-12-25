@@ -8940,7 +8940,7 @@ impl Game<'_> {
         let adventure = self.mode == horizon_client::command::args::GameMode::Adventure;
         let can_build = self.may_build() || adventure;
         let outline = if block_outline_drawn(
-            self.ui.hide_gui,
+            block_outline_hidden(self.ui.hide_gui, self.headset_outline_mode()),
             self.entity_targeted(),
             can_build,
             self.shows_panorama(),
@@ -12420,7 +12420,9 @@ pub(crate) use closest_space::closest_space_nudge;
 use inventory_input::drop_whole_stack;
 use subtitles::{Subtitles, in_game_ui, subtitles};
 
-use hud_render::{block_outline_drawn, debug_crosshair_drawn, is_game_master_block};
+use hud_render::{
+    block_outline_drawn, block_outline_hidden, debug_crosshair_drawn, is_game_master_block,
+};
 #[cfg(test)]
 mod test_neighbourhood {
     //! Shared fixture step for tests that tick entities on prepared data.

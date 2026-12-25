@@ -130,10 +130,7 @@ impl Game<'_> {
             self.headset_capture_triggers([false; 2]);
             return;
         }
-        let touching = if (settings.bool("realisticBlockInteractEnabled")
-            || settings.bool("realisticEntityInteractEnabled"))
-            && !bow
-        {
+        let touching = if settings.bool("realisticBlockInteractEnabled") && !bow {
             self.headset_touch(event_loop, id)
         } else {
             self.pad.headset.trackers.touching = [None, None];

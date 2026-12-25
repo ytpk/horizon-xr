@@ -1787,6 +1787,8 @@
   "horizon.vr.two_handed_play": "両手プレイ",
   "horizon.vr.two_handed_play.tooltip": "自分のワールド（シングルプレイ、または自分がホストするLANワールド）で、Visorの両手プレイを使います。オフハンドは、専用のホイールで選んだホットバーのスロットを持ちます。オフにすると、バニラやVivecraftと同じく、オフハンドはインベントリのオフハンドスロットを持ちます。次にゲームを起動したときに反映されます。サーバーでは、そのサーバーが決定します。",
   "horizon.vr.comfort": "快適性",
+  "horizon.vr.advanced": "Vivecraft 詳細",
+  "horizon.vr.advanced.vivecraft_rules": "以下のオプションはVivecraftのルールでのみ機能します。VRプロトコルをVivecraftにするか、Vivecraftのあるサーバーでプレイしてください。",
   "horizon.vr.pause_unworn": "外したら一時停止",
   "horizon.vr.pause_unworn.tooltip": "ヘッドセットを頭から外している間やスリープ中は、ゲームが待機します。ポーズメニューが開くか、開いていた画面がそのまま残ります。自分のワールドでは時間が止まり、サーバーやLANに公開したワールドでは進み続けます。",
   "horizon.vr.hud_arm": "HUDを付ける腕",

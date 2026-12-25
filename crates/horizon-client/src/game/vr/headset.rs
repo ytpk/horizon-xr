@@ -126,6 +126,11 @@ impl Game<'_> {
         }
     }
 
+    /// `renderBlockOutlineMode`, in a headset.
+    pub(super) fn headset_outline_mode(&self) -> Option<headset::PointerElement> {
+        headset::active().then(|| headset::settings().block_outline_mode())
+    }
+
     /// The headset is off the player's head (or asleep) and the game is to wait for it
     /// (`horizonPauseUnworn`).
     pub(super) fn headset_taken_off(&self) -> bool {
@@ -1432,6 +1437,21 @@ mod tests {
         assert_eq!(aim_pose(false, Some(head), Some(hand)), Some(hand.aim));
         // A hand out of sight aims at nothing of its own: the player's look does (`Game::aim`).
         assert_eq!(aim_pose(false, Some(head), None), None);
+    }
+
+    #[test]
+    fn the_block_outline_follows_its_option_in_a_headset_alone() {
+        use crate::game::hud_render::block_outline_hidden;
+        use headset::PointerElement::{Always, Never, WithHud};
+        for (mode, shown, hud_hidden) in [
+            (None, false, true),
+            (Some(WithHud), false, true),
+            (Some(Always), false, false),
+            (Some(Never), true, true),
+        ] {
+            assert_eq!(block_outline_hidden(false, mode), shown, "{mode:?}");
+            assert_eq!(block_outline_hidden(true, mode), hud_hidden, "{mode:?}");
+        }
     }
 
     #[test]
